@@ -33,63 +33,67 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted">
-      <div className="w-full max-w-sm bg-background border border-border rounded-md p-8">
-        <h1 className="text-xl font-semibold text-foreground mb-1">
-          Shrestha Rentals
-        </h1>
-        <p className="text-sm text-foreground-muted mb-8">
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "var(--paper)",
+      }}
+    >
+      <div className="card" style={{ width: "100%", maxWidth: 380, padding: 32 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
+          <span className="brand-mark" />
+          <h1 className="serif" style={{ fontSize: 22, margin: 0 }}>
+            Shrestha Rentals
+          </h1>
+        </div>
+        <p className="muted" style={{ fontSize: 13, marginBottom: 28 }}>
           Sign in to your account
         </p>
 
-        <form onSubmit={handleLogin} className="space-y-4">
+        <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div>
-            <label
-              htmlFor="email"
-              className="block text-sm font-medium text-foreground-muted mb-1"
-            >
-              Email
-            </label>
+            <label htmlFor="email">Email</label>
             <input
               id="email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full border border-border rounded-md px-3 py-2 text-sm text-foreground bg-background placeholder:text-accent focus:outline-none focus:border-accent"
               placeholder="you@example.com"
             />
           </div>
 
           <div>
-            <label
-              htmlFor="password"
-              className="block text-sm font-medium text-foreground-muted mb-1"
-            >
-              Password
-            </label>
+            <label htmlFor="password">Password</label>
             <input
               id="password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="w-full border border-border rounded-md px-3 py-2 text-sm text-foreground bg-background placeholder:text-accent focus:outline-none focus:border-accent"
               placeholder="••••••••"
             />
           </div>
 
           {error && (
-            <p className="text-sm text-foreground-muted bg-muted border border-border rounded-md px-3 py-2">
+            <p
+              style={{
+                fontSize: 13,
+                padding: "8px 12px",
+                background: "var(--bad-wash)",
+                color: "var(--bad)",
+                borderRadius: 8,
+                border: "1px solid var(--bad)",
+              }}
+            >
               {error}
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-foreground text-background text-sm font-medium py-2 rounded-md hover:bg-foreground-muted disabled:opacity-50 transition-colors"
-          >
+          <button type="submit" disabled={loading} className="btn btn-primary" style={{ width: "100%" }}>
             {loading ? "Signing in..." : "Sign in"}
           </button>
         </form>

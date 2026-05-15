@@ -4,6 +4,12 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import DeletePropertyButton from "./delete-property-button";
 import DeleteUnitButton from "./delete-unit-button";
+import DeleteUtilityButton from "./delete-utility-button";
+import Pill from "@/components/ui/Pill";
+import Stat from "@/components/ui/Stat";
+
+const fmtFull = (v: number) =>
+  new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(v);
 
 export default async function PropertyDetailPage({
   params,
@@ -14,186 +20,167 @@ export default async function PropertyDetailPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  const { data: property } = await supabase
-    .from("properties")
-    .select("*")
-    .eq("id", id)
-    .single();
+  const { data: property } = await supabase.from("properties").select("*").eq("id", id).single();
+  if (!property) notFound();
 
-  if (!property) {
-    notFound();
-  }
+  const { data: units } = await supabase.from("units").select("*").eq("property_id", id).order("created_at", { ascending: true });
+  const { data: utilities } = await supabase.from("utilities").select("*, units(unit_name)").eq("property_id", id).order("created_at", { ascending: true });
 
-  const { data: units } = await supabase
-    .from("units")
-    .select("*")
-    .eq("property_id", id)
-    .order("created_at", { ascending: true });
-
-  const formatter = new Intl.NumberFormat("en-CA", {
-    style: "currency",
-    currency: "CAD",
-  });
+  const equity = property.purchase_price - property.mortgage_balance;
 
   return (
-    <main className="max-w-5xl mx-auto px-6 py-10">
-      <div className="mb-8">
-        <Link
-          href="/dashboard/properties"
-          className="text-sm text-accent hover:text-foreground transition-colors"
-        >
-          &larr; Back to properties
-        </Link>
+    <div className="page">
+      <div className="page-head">
+        <Link href="/dashboard/properties" className="muted" style={{ fontSize: 13, textDecoration: "none" }}>← Back to properties</Link>
       </div>
 
       {/* Property header */}
-      <div className="bg-background border border-border rounded-md p-6 mb-8">
-        <div className="flex items-start justify-between mb-6">
+      <div className="card" style={{ marginBottom: 24 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", marginBottom: 20 }}>
           <div>
-            <h2 className="text-lg font-medium text-foreground mb-1">
-              {property.address}
-            </h2>
-            <p className="text-sm text-foreground-muted">
-              {property.city}, {property.province} &middot;{" "}
-              {property.property_type}
-            </p>
+            <h2 className="serif" style={{ fontSize: 24, marginBottom: 2 }}>{property.address}</h2>
+            <p className="muted" style={{ fontSize: 13 }}>{property.city}, {property.province} · {property.property_type}</p>
           </div>
-          <div className="flex items-center gap-3">
-            <Link
-              href={`/dashboard/properties/${id}/edit`}
-              className="text-sm text-accent hover:text-foreground transition-colors"
-            >
-              Edit
-            </Link>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Link href={`/dashboard/properties/${id}/edit`} className="btn btn-ghost">Edit</Link>
             <DeletePropertyButton propertyId={id} />
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+        <div className="grid g-4" style={{ fontSize: 13 }}>
           <div>
-            <span className="text-foreground-muted">Purchase price</span>
-            <p className="font-medium text-foreground">
-              {formatter.format(property.purchase_price)}
-            </p>
+            <span className="muted">Purchase price</span>
+            <p style={{ fontWeight: 500, marginTop: 2 }}>{fmtFull(property.purchase_price)}</p>
           </div>
           <div>
-            <span className="text-foreground-muted">Purchase date</span>
-            <p className="font-medium text-foreground">
-              {property.purchase_date}
-            </p>
-          </div>
-          <div>
-            <span className="text-foreground-muted">Mortgage balance</span>
-            <p className="font-medium text-foreground">
-              {formatter.format(property.mortgage_balance)}
-            </p>
-          </div>
-          <div>
-            <span className="text-foreground-muted">Monthly payment</span>
-            <p className="font-medium text-foreground">
-              {formatter.format(property.monthly_mortgage_payment)}
-            </p>
-          </div>
-          <div>
-            <span className="text-foreground-muted">Original mortgage</span>
-            <p className="font-medium text-foreground">
-              {formatter.format(property.mortgage_amount)}
-            </p>
-          </div>
-          <div>
-            <span className="text-foreground-muted">Interest rate</span>
-            <p className="font-medium text-foreground">
-              {property.interest_rate}%
-            </p>
+            <span className="muted">Purchase date</span>
+            <p className="mono" style={{ fontSize: 12, marginTop: 2 }}>{property.purchase_date}</p>
           </div>
           {property.notes && (
-            <div className="sm:col-span-2">
-              <span className="text-foreground-muted">Notes</span>
-              <p className="font-medium text-foreground">{property.notes}</p>
+            <div style={{ gridColumn: "span 2" }}>
+              <span className="muted">Notes</span>
+              <p style={{ marginTop: 2 }}>{property.notes}</p>
             </div>
           )}
         </div>
       </div>
 
-      {/* Units section */}
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-base font-medium text-foreground">Units</h3>
-        <Link
-          href={`/dashboard/properties/${id}/units/new`}
-          className="text-sm font-medium bg-foreground text-background px-4 py-2 rounded-md hover:bg-foreground-muted transition-colors"
-        >
-          Add unit
-        </Link>
+      {/* Mortgage section */}
+      <div className="section">
+        <div className="section-head">
+          <h3 className="section-title">Mortgage</h3>
+          <Link href={`/dashboard/properties/${id}/mortgage/edit`} className="section-link">Edit mortgage →</Link>
+        </div>
+        <div className="grid g-4" style={{ marginBottom: 24 }}>
+          <Stat card label="Original Amount" value={fmtFull(property.mortgage_amount)} />
+          <Stat card label="Current Balance" value={fmtFull(property.mortgage_balance)} />
+          <Stat card label="Monthly Payment" value={fmtFull(property.monthly_mortgage_payment)} />
+          <Stat card label="Interest Rate" value={`${property.interest_rate}%`} />
+        </div>
+        <div className="stat-card" style={{ display: "inline-block" }}>
+          <div className="stat-label">Estimated Equity</div>
+          <div className="stat-value" style={{ fontSize: 24 }}>{fmtFull(equity)}</div>
+        </div>
       </div>
 
-      {!units || units.length === 0 ? (
-        <div className="bg-background border border-border rounded-md p-8 text-center">
-          <p className="text-sm text-foreground-muted">
-            No units yet. Add units to this property.
-          </p>
+      {/* Units section */}
+      <div className="section">
+        <div className="section-head">
+          <h3 className="section-title">Units</h3>
+          <Link href={`/dashboard/properties/${id}/units/new`} className="btn btn-primary">Add unit</Link>
         </div>
-      ) : (
-        <div className="border border-border rounded-md overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-surface border-b border-border">
-                <th className="text-left px-4 py-3 font-medium text-foreground-muted">
-                  Unit
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-foreground-muted">
-                  Bed / Bath
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-foreground-muted">
-                  Rent
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-foreground-muted">
-                  Status
-                </th>
-                <th className="text-right px-4 py-3 font-medium text-foreground-muted">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {units.map((unit) => (
-                <tr
-                  key={unit.id}
-                  className="border-b border-border last:border-b-0 bg-background"
-                >
-                  <td className="px-4 py-3 text-foreground font-medium">
-                    {unit.unit_name}
-                  </td>
-                  <td className="px-4 py-3 text-foreground-muted">
-                    {unit.bedrooms} bed / {unit.bathrooms} bath
-                  </td>
-                  <td className="px-4 py-3 text-foreground">
-                    {formatter.format(unit.monthly_rent)}/mo
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-xs border border-border rounded px-1.5 py-0.5 text-foreground-muted">
-                      {unit.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-3">
-                      <Link
-                        href={`/dashboard/properties/${id}/units/${unit.id}/edit`}
-                        className="text-sm text-accent hover:text-foreground transition-colors"
-                      >
-                        Edit
-                      </Link>
-                      <DeleteUnitButton
-                        propertyId={id}
-                        unitId={unit.id}
-                      />
-                    </div>
-                  </td>
+
+        {!units || units.length === 0 ? (
+          <div className="card" style={{ textAlign: "center", padding: 32 }}>
+            <p className="muted">No units yet. Add units to this property.</p>
+          </div>
+        ) : (
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Unit</th>
+                  <th>Bed / Bath</th>
+                  <th>Rent</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {units.map((unit) => {
+                  const statusTone = unit.status === "occupied" ? "ok" : unit.status === "vacant" ? "warn" : "bad";
+                  return (
+                    <tr key={unit.id}>
+                      <td style={{ fontWeight: 500 }}>{unit.unit_name}</td>
+                      <td className="muted">{unit.bedrooms} bed / {unit.bathrooms} bath</td>
+                      <td className="mono">{fmtFull(unit.monthly_rent)}/mo</td>
+                      <td><Pill tone={statusTone}>{unit.status}</Pill></td>
+                      <td style={{ textAlign: "right" }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "end", gap: 8 }}>
+                          <Link href={`/dashboard/properties/${id}/units/${unit.id}/documents`} className="btn btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }}>Docs</Link>
+                          <Link href={`/dashboard/properties/${id}/units/${unit.id}/edit`} className="btn btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }}>Edit</Link>
+                          <DeleteUnitButton propertyId={id} unitId={unit.id} />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Utilities section */}
+      <div className="section">
+        <div className="section-head">
+          <h3 className="section-title">Utilities</h3>
+          <Link href={`/dashboard/properties/${id}/utilities/new`} className="btn btn-primary">Add utility</Link>
         </div>
-      )}
-    </main>
+
+        {!utilities || utilities.length === 0 ? (
+          <div className="card" style={{ textAlign: "center", padding: 32 }}>
+            <p className="muted">No utilities tracked yet.</p>
+          </div>
+        ) : (
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Provider</th>
+                  <th>Amount</th>
+                  <th>Paid by</th>
+                  <th>Due day</th>
+                  <th>Unit</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {utilities.map((utility) => {
+                  const unitData = utility.units as unknown as { unit_name: string } | null;
+                  return (
+                    <tr key={utility.id}>
+                      <td style={{ fontWeight: 500, textTransform: "capitalize" }}>{utility.utility_type}</td>
+                      <td className="muted">{utility.provider}</td>
+                      <td className="mono">{fmtFull(utility.monthly_amount)}/mo</td>
+                      <td><Pill tone={utility.paid_by === "landlord" ? "info" : "default"}>{utility.paid_by}</Pill></td>
+                      <td className="mono muted">{utility.due_day_of_month}</td>
+                      <td className="muted">{unitData?.unit_name || "Property-wide"}</td>
+                      <td style={{ textAlign: "right" }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "end", gap: 8 }}>
+                          <Link href={`/dashboard/properties/${id}/utilities/${utility.id}/edit`} className="btn btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }}>Edit</Link>
+                          <DeleteUtilityButton propertyId={id} utilityId={utility.id} />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

@@ -23,87 +23,45 @@ export default async function NewUnitPage({
     notFound();
   }
 
-  const createWithPropertyId = createUnit.bind(null, id);
+  async function handleCreate(formData: FormData) {
+    "use server";
+    await createUnit(id, formData);
+  }
 
   return (
-    <main className="max-w-2xl mx-auto px-6 py-10">
-      <div className="mb-8">
-        <Link
-          href={`/dashboard/properties/${id}`}
-          className="text-sm text-accent hover:text-foreground transition-colors"
-        >
-          &larr; Back to {property.address}
+    <div className="page" style={{ maxWidth: 640 }}>
+      <div className="page-head">
+        <Link href={`/dashboard/properties/${id}`} className="muted" style={{ fontSize: 13, textDecoration: "none" }}>
+          ← Back to {property.address}
         </Link>
-        <h2 className="text-lg font-medium text-foreground mt-4">Add unit</h2>
+        <h1 className="page-title" style={{ marginTop: 12 }}>Add unit</h1>
       </div>
 
-      <form action={createWithPropertyId} className="space-y-5">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label className="block text-sm font-medium text-foreground-muted mb-1">
-              Unit name
-            </label>
-            <input
-              name="unit_name"
-              type="text"
-              required
-              className="w-full border border-border rounded-md px-3 py-2 text-sm text-foreground bg-background placeholder:text-accent focus:outline-none focus:border-accent"
-              placeholder="e.g. Upper Floor, Basement 2BR"
-            />
+      <form action={handleCreate} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+          <div style={{ gridColumn: "1 / -1" }}>
+            <label htmlFor="unit_name">Unit name</label>
+            <input id="unit_name" name="unit_name" type="text" required placeholder="e.g. Upper Floor, Basement 2BR" />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground-muted mb-1">
-              Bedrooms
-            </label>
-            <input
-              name="bedrooms"
-              type="number"
-              min="0"
-              required
-              className="w-full border border-border rounded-md px-3 py-2 text-sm text-foreground bg-background placeholder:text-accent focus:outline-none focus:border-accent"
-              placeholder="3"
-            />
+            <label htmlFor="bedrooms">Bedrooms</label>
+            <input id="bedrooms" name="bedrooms" type="number" min="0" required placeholder="3" />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground-muted mb-1">
-              Bathrooms
-            </label>
-            <input
-              name="bathrooms"
-              type="number"
-              min="0"
-              step="0.5"
-              required
-              className="w-full border border-border rounded-md px-3 py-2 text-sm text-foreground bg-background placeholder:text-accent focus:outline-none focus:border-accent"
-              placeholder="1.5"
-            />
+            <label htmlFor="bathrooms">Bathrooms</label>
+            <input id="bathrooms" name="bathrooms" type="number" min="0" step="0.5" required placeholder="1.5" />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground-muted mb-1">
-              Monthly rent ($)
-            </label>
-            <input
-              name="monthly_rent"
-              type="number"
-              step="0.01"
-              required
-              className="w-full border border-border rounded-md px-3 py-2 text-sm text-foreground bg-background placeholder:text-accent focus:outline-none focus:border-accent"
-              placeholder="2000.00"
-            />
+            <label htmlFor="monthly_rent">Monthly rent ($)</label>
+            <input id="monthly_rent" name="monthly_rent" type="number" step="0.01" required placeholder="2000.00" />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground-muted mb-1">
-              Status
-            </label>
-            <select
-              name="status"
-              required
-              className="w-full border border-border rounded-md px-3 py-2 text-sm text-foreground bg-background focus:outline-none focus:border-accent"
-            >
+            <label htmlFor="status">Status</label>
+            <select id="status" name="status" required>
               <option value="vacant">Vacant</option>
               <option value="occupied">Occupied</option>
               <option value="maintenance">Maintenance</option>
@@ -111,21 +69,11 @@ export default async function NewUnitPage({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 pt-2">
-          <button
-            type="submit"
-            className="text-sm font-medium bg-foreground text-background px-4 py-2 rounded-md hover:bg-foreground-muted transition-colors"
-          >
-            Create unit
-          </button>
-          <Link
-            href={`/dashboard/properties/${id}`}
-            className="text-sm text-accent hover:text-foreground transition-colors"
-          >
-            Cancel
-          </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <button type="submit" className="btn btn-primary">Create unit</button>
+          <Link href={`/dashboard/properties/${id}`} className="btn btn-ghost">Cancel</Link>
         </div>
       </form>
-    </main>
+    </div>
   );
 }

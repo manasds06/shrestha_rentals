@@ -7,17 +7,7 @@ const config: Config = {
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
-    extend: {
-      colors: {
-        background: "#FFFFFF",
-        surface: "#FAFAFA",
-        muted: "#F5F5F5",
-        border: "#E5E5E5",
-        accent: "#737373",
-        foreground: "#1A1A1A",
-        "foreground-muted": "#404040",
-      },
-    },
+    extend: {},
   },
   plugins: [],
 };

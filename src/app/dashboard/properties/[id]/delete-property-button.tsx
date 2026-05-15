@@ -17,7 +17,8 @@ export default function DeletePropertyButton({
   return (
     <button
       onClick={handleDelete}
-      className="text-sm text-accent hover:text-foreground transition-colors"
+      className="btn"
+      style={{ color: "var(--bad)", borderColor: "var(--bad)", padding: "4px 10px", fontSize: 12 }}
     >
       Delete
     </button>

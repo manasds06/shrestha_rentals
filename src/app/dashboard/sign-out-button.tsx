@@ -14,10 +14,7 @@ export default function SignOutButton() {
   }
 
   return (
-    <button
-      onClick={handleSignOut}
-      className="text-sm text-accent hover:text-foreground transition-colors"
-    >
+    <button onClick={handleSignOut} className="btn-ghost btn" style={{ padding: "5px 12px", fontSize: 12 }}>
       Sign out
     </button>
   );

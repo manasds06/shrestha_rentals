@@ -63,6 +63,29 @@ export async function updateProperty(id: string, formData: FormData) {
   redirect(`/dashboard/properties/${id}`);
 }
 
+export async function updateMortgage(id: string, formData: FormData) {
+  await requireAdmin();
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("properties")
+    .update({
+      mortgage_amount: Number(formData.get("mortgage_amount")),
+      mortgage_balance: Number(formData.get("mortgage_balance")),
+      monthly_mortgage_payment: Number(formData.get("monthly_mortgage_payment")),
+      interest_rate: Number(formData.get("interest_rate")),
+    })
+    .eq("id", id);
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  revalidatePath(`/dashboard/properties/${id}`);
+  revalidatePath("/dashboard");
+  redirect(`/dashboard/properties/${id}`);
+}
+
 export async function deleteProperty(id: string) {
   await requireAdmin();
   const supabase = await createClient();
