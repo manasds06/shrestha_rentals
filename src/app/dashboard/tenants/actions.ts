@@ -14,7 +14,7 @@ export async function inviteTenant(formData: FormData) {
   const email = formData.get("email") as string;
   const phone = (formData.get("phone") as string) || null;
 
-  const origin = headers().get("origin");
+  const origin = (await headers()).get("origin");
   const adminClient = createAdminClient();
 
   const { data, error } = await adminClient.auth.admin.inviteUserByEmail(
