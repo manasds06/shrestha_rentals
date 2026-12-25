@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { requireAuth } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getMyUnits } from "@/lib/my-units";
-import ViewDocumentButton from "./view-document-button";
+import ViewFileButton from "@/components/ui/ViewFileButton";
+import { getSignedUrl } from "@/app/dashboard/properties/[id]/units/[unitId]/documents/actions";
 import Pill from "@/components/ui/Pill";
 import { formatTimestampDay } from "@/lib/dates";
 
@@ -144,7 +145,7 @@ export default async function TenantUnitPage() {
                     <td style={{ fontWeight: 500 }}>{doc.name}</td>
                     <td><Pill>{doc.document_type}</Pill></td>
                     <td className="mono muted" style={{ fontSize: 12 }}>{formatTimestampDay(doc.created_at)}</td>
-                    <td style={{ textAlign: "right" }}><ViewDocumentButton documentId={doc.id} /></td>
+                    <td style={{ textAlign: "right" }}><ViewFileButton getUrl={getSignedUrl.bind(null, doc.id)} /></td>
                   </tr>
                 ))}
               </tbody>

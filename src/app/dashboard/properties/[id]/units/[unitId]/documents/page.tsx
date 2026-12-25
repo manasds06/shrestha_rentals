@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { uploadDocument } from "./actions";
+import { getSignedUrl, uploadDocument } from "./actions";
 import DeleteDocumentButton from "./delete-document-button";
-import ViewDocumentButton from "./view-document-button";
+import FileInput from "@/components/ui/FileInput";
+import ViewFileButton from "@/components/ui/ViewFileButton";
 import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
 import { formatTimestampDay } from "@/lib/dates";
 
@@ -80,7 +81,7 @@ export default async function UnitDocumentsPage({
 
           <div>
             <label htmlFor="file">File</label>
-            <input id="file" name="file" type="file" required />
+            <FileInput name="file" required />
           </div>
 
           <div>
@@ -137,7 +138,7 @@ export default async function UnitDocumentsPage({
                       <td className="muted">{visibleTo}</td>
                       <td style={{ textAlign: "right" }}>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-                          <ViewDocumentButton documentId={doc.id} />
+                          <ViewFileButton getUrl={getSignedUrl.bind(null, doc.id)} />
                           <DeleteDocumentButton
                             propertyId={propertyId}
                             unitId={unitId}

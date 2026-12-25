@@ -16,6 +16,7 @@ export default function DeleteExpenseButton({
     try {
       await deleteExpense(expenseId);
     } catch {
+      alert("Could not delete this expense. Please try again.");
       setLoading(false);
     }
   }

@@ -175,7 +175,7 @@ function RentTable({
         </div>
       ) : (
         <div className="tbl-wrap">
-          <table className="tbl">
+          <table className="tbl tbl-stack">
             <thead>
               <tr>
                 {isAdmin && <th>Tenant</th>}

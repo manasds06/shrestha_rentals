@@ -50,8 +50,8 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
     .from("leases")
     .select("id, end_date, users(full_name), units(unit_name, properties(address))")
     .eq("status", "active")
+    // Also those already past their end date, which bill no rent until renewed
     .lte("end_date", addDays(today, 60))
-    .gte("end_date", today)
     .order("end_date", { ascending: true });
 
   expiringLeases = (leases || []).map((lease) => {
@@ -291,7 +291,11 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
                         {formatDay(lease.end_date)}
                       </td>
                       <td style={{ textAlign: "right" }}>
-                        <Pill tone={lease.days_left <= 30 ? "warn" : "info"}>{lease.days_left} days</Pill>
+                        {lease.days_left < 0 ? (
+                          <Pill tone="bad">Past end</Pill>
+                        ) : (
+                          <Pill tone={lease.days_left <= 30 ? "warn" : "info"}>{lease.days_left} days</Pill>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -480,9 +484,9 @@ async function TenantDashboard({ userId, firstName }: { userId: string; firstNam
         <div className="stat-card">
           <div className="stat-label">Days Until Expiry</div>
           <div className="stat-value" style={{ fontSize: 22 }}>
-            {daysLeft > 0 ? daysLeft : "Expired"}
+            {daysLeft >= 0 ? daysLeft : "Expired"}
           </div>
-          {daysLeft > 0 && daysLeft <= 60 && (
+          {daysLeft >= 0 && daysLeft <= 60 && (
             <div className="stat-foot"><Pill tone="warn">Expiring soon</Pill></div>
           )}
         </div>
