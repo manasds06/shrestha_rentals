@@ -1,22 +1,25 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { startTransition, useState } from "react";
 
 export default function MessageForm({
   action,
 }: {
   action: (formData: FormData) => Promise<{ error?: string } | void>;
 }) {
-  const formRef = useRef<HTMLFormElement>(null);
   const [error, setError] = useState("");
 
   return (
     <form
-      ref={formRef}
-      action={async (formData) => {
-        const result = await action(formData);
-        setError(result?.error ? "Your message was not sent. Please try again." : "");
-        if (!result?.error) formRef.current?.reset();
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const formData = new FormData(form);
+        startTransition(async () => {
+          const result = await action(formData);
+          setError(result?.error ? "Your message was not sent. Please try again." : "");
+          if (!result?.error) form.reset();
+        });
       }}
       style={{ display: "flex", flexWrap: "wrap", gap: 12 }}
     >
