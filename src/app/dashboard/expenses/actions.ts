@@ -22,7 +22,7 @@ export async function createExpense(formData: FormData) {
       .upload(filePath, receiptFile);
 
     if (uploadError) {
-      throw new Error(`Receipt upload failed: ${uploadError.message}`);
+      return { error: `Receipt upload failed: ${uploadError.message}` };
     }
 
     receiptUrl = filePath;
@@ -41,7 +41,7 @@ export async function createExpense(formData: FormData) {
   });
 
   if (error) {
-    throw new Error(error.message);
+    return { error: error.message };
   }
 
   revalidatePath("/dashboard/expenses");
@@ -75,7 +75,7 @@ export async function updateExpense(expenseId: string, formData: FormData) {
       .upload(filePath, receiptFile);
 
     if (uploadError) {
-      throw new Error(`Receipt upload failed: ${uploadError.message}`);
+      return { error: `Receipt upload failed: ${uploadError.message}` };
     }
 
     updates.receipt_url = filePath;
@@ -87,7 +87,7 @@ export async function updateExpense(expenseId: string, formData: FormData) {
     .eq("id", expenseId);
 
   if (error) {
-    throw new Error(error.message);
+    return { error: error.message };
   }
 
   revalidatePath("/dashboard/expenses");

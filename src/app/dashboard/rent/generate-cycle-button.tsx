@@ -13,7 +13,7 @@ export default function GenerateCycleButton() {
     const result = await generateNextCycle();
     setLoading(false);
     if (result?.error) setMessage(result.error);
-    else if (result?.success) setMessage(`Generated ${result.count} payment records.`);
+    else if (result && "count" in result) setMessage(`Generated ${result.count} payment records.`);
   }
 
   return (

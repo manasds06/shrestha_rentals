@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
+import { todayInOntario } from "@/lib/dates";
 
 type Property = { id: string; address: string };
 type Unit = { id: string; unit_name: string; property_id: string };
@@ -11,7 +13,7 @@ export default function ExpenseForm({
   units,
   defaultValues,
 }: {
-  action: (formData: FormData) => void;
+  action: (previous: FormResult, formData: FormData) => Promise<FormResult>;
   properties: Property[];
   units: Unit[];
   defaultValues?: {
@@ -31,7 +33,7 @@ export default function ExpenseForm({
   const filteredUnits = units.filter((u) => u.property_id === selectedProperty);
 
   return (
-    <form
+    <ActionForm
       action={action}
       className="card"
       style={{ display: "flex", flexDirection: "column", gap: 16 }}
@@ -108,7 +110,7 @@ export default function ExpenseForm({
           required
           defaultValue={
             defaultValues?.expense_date ||
-            new Date().toISOString().split("T")[0]
+            todayInOntario()
           }
         />
       </div>
@@ -144,6 +146,6 @@ export default function ExpenseForm({
           {defaultValues ? "Save changes" : "Add expense"}
         </button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

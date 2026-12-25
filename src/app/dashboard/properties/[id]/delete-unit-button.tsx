@@ -13,7 +13,8 @@ export default function DeleteUnitButton({
     if (!confirm("Delete this unit? This cannot be undone.")) {
       return;
     }
-    await deleteUnit(propertyId, unitId);
+    const result = await deleteUnit(propertyId, unitId);
+    if (result?.error) alert(result.error);
   }
 
   return (

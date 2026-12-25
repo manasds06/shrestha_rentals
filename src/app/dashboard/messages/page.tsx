@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { sendMessage, markThreadAsRead } from "./actions";
 import MessageForm from "./message-form";
 import Pill from "@/components/ui/Pill";
+import { formatTimestamp, formatTimestampDay } from "@/lib/dates";
 
 export default async function MessagesPage() {
   const { user, profile } = await requireAuth();
@@ -81,7 +82,7 @@ async function AdminMessagesView({ userId }: { userId: string }) {
               </div>
               {tenant.lastMessage && (
                 <span className="mono muted" style={{ fontSize: 11, flexShrink: 0, marginLeft: 16 }}>
-                  {new Date(tenant.lastMessage.created_at).toLocaleDateString("en-CA")}
+                  {formatTimestampDay(tenant.lastMessage.created_at)}
                 </span>
               )}
             </Link>
@@ -95,7 +96,9 @@ async function AdminMessagesView({ userId }: { userId: string }) {
 async function TenantMessagesView({ userId, userName }: { userId: string; userName: string }) {
   const supabase = await createClient();
 
-  const { data: admin } = await supabase.from("users").select("id, full_name").eq("role", "admin").limit(1).single();
+  // Tenants cannot read the users table; this returns only an id and a name.
+  const { data: landlord } = await supabase.rpc("get_landlord").maybeSingle();
+  const admin = landlord as { id: string; full_name: string } | null;
 
   if (!admin) {
     return (
@@ -112,7 +115,7 @@ async function TenantMessagesView({ userId, userName }: { userId: string; userNa
 
   const { data: messages } = await supabase
     .from("messages")
-    .select("id, sender_id, content, created_at, users:sender_id(full_name)")
+    .select("id, sender_id, content, created_at")
     .or(`and(sender_id.eq.${userId},recipient_id.eq.${admin.id}),and(sender_id.eq.${admin.id},recipient_id.eq.${userId})`)
     .order("created_at", { ascending: true });
 
@@ -132,14 +135,13 @@ async function TenantMessagesView({ userId, userName }: { userId: string; userNa
           <div style={{ display: "flex", flexDirection: "column", gap: 12, maxHeight: 500, overflowY: "auto" }}>
             {messages.map((msg) => {
               const isSent = msg.sender_id === userId;
-              const senderData = msg.users as unknown as { full_name: string } | null;
               return (
                 <div key={msg.id} style={{ display: "flex", flexDirection: "column", alignItems: isSent ? "flex-end" : "flex-start" }}>
                   <div className={isSent ? "msg msg-sent" : "msg msg-recv"}>
                     <p style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{msg.content}</p>
                   </div>
                   <span className="muted" style={{ fontSize: 11, marginTop: 4 }}>
-                    {senderData?.full_name || "You"} · {new Date(msg.created_at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                    {isSent ? "You" : admin.full_name || "Landlord"} · {formatTimestamp(msg.created_at)}
                   </span>
                 </div>
               );

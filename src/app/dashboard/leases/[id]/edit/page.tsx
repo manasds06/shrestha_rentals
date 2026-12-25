@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import { updateLease } from "../../actions";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
 
 export default async function EditLeasePage({
   params,
@@ -29,9 +30,9 @@ export default async function EditLeasePage({
     properties: { address: string } | null;
   } | null;
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(_previous: FormResult, formData: FormData) {
     "use server";
-    await updateLease(id, formData);
+    return await updateLease(id, formData);
   }
 
   return (
@@ -47,7 +48,7 @@ export default async function EditLeasePage({
         </p>
       </div>
 
-      <form action={handleSubmit} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <ActionForm action={handleSubmit} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div>
             <label htmlFor="end_date">End date</label>
@@ -74,11 +75,16 @@ export default async function EditLeasePage({
           </div>
         </div>
 
+        <p className="muted" style={{ fontSize: 12 }}>
+          A new rent or end date also updates unpaid payments due after today.
+          Ending the lease makes the unit vacant.
+        </p>
+
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button type="submit" className="btn btn-primary">Save changes</button>
           <Link href={`/dashboard/leases/${id}`} className="btn btn-ghost">Cancel</Link>
         </div>
-      </form>
+      </ActionForm>
     </div>
   );
 }

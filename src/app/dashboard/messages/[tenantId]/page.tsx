@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { sendMessage, markThreadAsRead } from "../actions";
 import MessageForm from "../message-form";
+import { formatTimestamp } from "@/lib/dates";
 
 export default async function AdminConversationPage({
   params,
@@ -56,7 +57,7 @@ export default async function AdminConversationPage({
                     <p style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{msg.content}</p>
                   </div>
                   <span className="muted" style={{ fontSize: 11, marginTop: 4 }}>
-                    {senderData?.full_name || "You"} · {new Date(msg.created_at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                    {senderData?.full_name || "You"} · {formatTimestamp(msg.created_at)}
                   </span>
                 </div>
               );

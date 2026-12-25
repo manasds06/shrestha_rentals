@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireAuth } from "@/lib/auth";
-import ConfirmButton from "./confirm-button";
+import RentActions from "./rent-actions";
+import { getMyUnits } from "@/lib/my-units";
+import { formatDay, formatMonth, todayInOntario } from "@/lib/dates";
+import { amountOwing, paymentState, summarizePayments, type PaymentState } from "@/lib/rent";
 import MarkPaidButton from "./mark-paid-button";
 import GenerateCycleButton from "./generate-cycle-button";
 import Pill from "@/components/ui/Pill";
@@ -33,9 +36,8 @@ export default async function RentPage({
   const activeFilter = params.filter || "all";
   const leaseFilter = params.lease;
   const supabase = await createClient();
-  const now = new Date();
-  const today = now.toISOString().split("T")[0];
-  const monthLabel = now.toLocaleDateString("en-US", { month: "long", year: "numeric" }).toUpperCase();
+  const today = todayInOntario();
+  const monthLabel = formatMonth(today).toUpperCase();
 
   if (!isAdmin) {
     const { data: tenantLeases } = await supabase
@@ -56,19 +58,17 @@ export default async function RentPage({
       );
     }
 
-    let query = supabase
+    const { data: rows } = await supabase
       .from("rent_payments")
-      .select("*, leases(tenant_id, units(unit_name, properties(address)), users(full_name))")
+      .select("*")
       .in("lease_id", leaseIds)
       .order("due_date", { ascending: false });
 
-    if (activeFilter === "pending") query = query.eq("status", "pending");
-    else if (activeFilter === "paid") query = query.eq("status", "paid");
-    else if (activeFilter === "late") query = query.eq("status", "late");
-    else if (activeFilter === "partial") query = query.eq("status", "partial");
-    else if (activeFilter === "awaiting") query = query.eq("tenant_marked_paid", true).eq("admin_confirmed", false);
-
-    const { data: payments } = await query;
+    const myUnits = await getMyUnits(supabase);
+    const payments = (rows || []).map((row) => {
+      const unit = myUnits.find((u) => u.lease_id === row.lease_id);
+      return { ...row, leases: unit ? { units: { unit_name: unit.unit_name, properties: { address: unit.address } } } : null };
+    });
     return (
       <div className="page">
         <div className="page-head">
@@ -77,7 +77,7 @@ export default async function RentPage({
             After paying via e-Transfer, click <strong>Mark paid</strong> to notify your landlord.
           </p>
         </div>
-        <RentTable payments={payments || []} isAdmin={false} activeFilter={activeFilter} leaseFilter={leaseFilter} today={today} />
+        <RentTable payments={payments} isAdmin={false} activeFilter={activeFilter} leaseFilter={leaseFilter} today={today} />
       </div>
     );
   }
@@ -88,45 +88,17 @@ export default async function RentPage({
     .order("due_date", { ascending: false });
 
   if (leaseFilter) query = query.eq("lease_id", leaseFilter);
-  if (activeFilter === "pending") query = query.eq("status", "pending");
-  else if (activeFilter === "paid") query = query.eq("status", "paid");
-  else if (activeFilter === "late") query = query.eq("status", "late");
-  else if (activeFilter === "partial") query = query.eq("status", "partial");
-  else if (activeFilter === "awaiting") query = query.eq("tenant_marked_paid", true).eq("admin_confirmed", false);
 
   const { data: payments } = await query;
 
-  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const monthEnd = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, "0")}-01`;
-
-  const { data: monthPayments } = await supabase
-    .from("rent_payments")
-    .select("amount_due, amount_paid, status, tenant_marked_paid, admin_confirmed, due_date")
-    .gte("due_date", monthStart)
-    .lt("due_date", monthEnd);
-
-  let stats = { expected: 0, confirmed: 0, awaiting: 0, overdue: 0, paidCount: 0, totalCount: 0, awaitingCount: 0, overdueCount: 0 };
-  if (monthPayments) {
-    stats.totalCount = monthPayments.length;
-    for (const p of monthPayments) {
-      stats.expected += Number(p.amount_due);
-      if (p.status === "paid" && p.admin_confirmed) { stats.confirmed += Number(p.amount_paid); stats.paidCount++; }
-      if (p.tenant_marked_paid && !p.admin_confirmed) { stats.awaiting += Number(p.amount_due); stats.awaitingCount++; }
-      if (p.status === "pending" && !p.tenant_marked_paid && p.due_date < today) { stats.overdue += Number(p.amount_due); stats.overdueCount++; }
-    }
-  }
+  const allPayments = payments || [];
+  const stats = summarizePayments(allPayments, today);
   const confirmedPct = stats.expected > 0 ? Math.round((stats.confirmed / stats.expected) * 100) : 0;
 
-  const filterCounts: Record<string, number> = { all: 0, pending: 0, awaiting: 0, partial: 0, late: 0, paid: 0 };
-  const allPayments = payments || [];
+  const filterCounts: Record<string, number> = { all: allPayments.length };
   for (const p of allPayments) {
-    filterCounts.all++;
-    if (p.status === "paid") filterCounts.paid++;
-    else if (p.status === "partial") filterCounts.partial++;
-    else if (p.tenant_marked_paid && !p.admin_confirmed) filterCounts.awaiting++;
-    else if (p.status === "pending" && !p.tenant_marked_paid && p.due_date < today) filterCounts.late++;
-    else if (p.status === "pending") filterCounts.pending++;
+    const state = paymentState(p, today);
+    filterCounts[state] = (filterCounts[state] || 0) + 1;
   }
 
   return (
@@ -138,7 +110,6 @@ export default async function RentPage({
           <p className="page-sub">{fmt(stats.confirmed)} confirmed of {fmt(stats.expected)} expected this month.</p>
         </div>
         <div className="page-head-actions">
-          <button className="btn">Export CSV</button>
           <GenerateCycleButton />
         </div>
       </div>
@@ -147,7 +118,7 @@ export default async function RentPage({
         <Stat card label="Expected" value={fmt(stats.expected)} foot={`${stats.totalCount} payments`} />
         <Stat card label="Confirmed" value={fmt(stats.confirmed)} delta={confirmedPct > 0 ? { dir: "up", text: `${confirmedPct}% collected` } : undefined} foot={`${stats.paidCount} of ${stats.totalCount} paid`} />
         <Stat card label="Awaiting" value={fmt(stats.awaiting)} foot={`${stats.awaitingCount} marked by tenant`} />
-        <Stat card label="Overdue" value={fmt(stats.overdue)} delta={stats.overdueCount > 0 ? { dir: "down", text: "Send reminder" } : undefined} foot={`${stats.overdueCount} tenant${stats.overdueCount !== 1 ? "s" : ""}`} />
+        <Stat card label="Overdue" value={fmt(stats.overdue)} delta={stats.overdueCount > 0 ? { dir: "down", text: "Needs follow-up" } : undefined} foot={`${stats.overdueCount} payment${stats.overdueCount !== 1 ? "s" : ""}, all months`} />
       </div>
 
       <RentTable payments={allPayments} isAdmin={true} activeFilter={activeFilter} leaseFilter={leaseFilter} today={today} filterCounts={filterCounts} />
@@ -155,8 +126,16 @@ export default async function RentPage({
   );
 }
 
+const STATE_LABELS: Record<PaymentState, { label: string; tone: "ok" | "warn" | "bad" | "default" }> = {
+  paid: { label: "Paid", tone: "ok" },
+  awaiting: { label: "Awaiting confirm", tone: "warn" },
+  partial: { label: "Partial", tone: "warn" },
+  late: { label: "Overdue", tone: "bad" },
+  pending: { label: "Pending", tone: "default" },
+};
+
 function RentTable({
-  payments,
+  payments: allPayments,
   isAdmin,
   activeFilter,
   leaseFilter,
@@ -170,6 +149,7 @@ function RentTable({
   today: string;
   filterCounts?: Record<string, number>;
 }) {
+  const payments = allPayments.filter((p) => activeFilter === "all" || paymentState(p, today) === activeFilter);
   return (
     <>
       <div className="tabs">
@@ -178,7 +158,7 @@ function RentTable({
             f.key === "all"
               ? `/dashboard/rent${leaseFilter ? `?lease=${leaseFilter}` : ""}`
               : `/dashboard/rent?filter=${f.key}${leaseFilter ? `&lease=${leaseFilter}` : ""}`;
-          const count = filterCounts?.[f.key];
+          const count = filterCounts && (filterCounts[f.key] || 0);
           return (
             <Link key={f.key} href={href} className={`tab${activeFilter === f.key ? " active" : ""}`}>
               {f.label}
@@ -213,21 +193,11 @@ function RentTable({
                   users: { full_name: string } | null;
                 } | null;
 
-                const isOverdue = payment.status === "pending" && !payment.tenant_marked_paid && payment.due_date < today;
-                const awaitingConfirm = payment.tenant_marked_paid && !payment.admin_confirmed;
-                const isPaid = payment.status === "paid" && payment.admin_confirmed;
-                const isPartial = payment.status === "partial";
-
-                let statusTone: "ok" | "warn" | "bad" | "default" = "default";
-                let statusLabel = payment.status;
-                if (isPaid) { statusTone = "ok"; statusLabel = "Paid"; }
-                else if (awaitingConfirm) { statusTone = "warn"; statusLabel = "Awaiting confirm"; }
-                else if (isPartial) { statusTone = "warn"; statusLabel = "Partial"; }
-                else if (isOverdue) { statusTone = "bad"; statusLabel = "Overdue"; }
-                else { statusLabel = "Pending"; }
+                const state = paymentState(payment, today);
+                const owing = amountOwing(payment);
 
                 return (
-                  <tr key={payment.id} className={isOverdue ? "row-bad" : ""}>
+                  <tr key={payment.id} className={state === "late" ? "row-bad" : ""}>
                     {isAdmin && (
                       <td style={{ fontWeight: 500 }}>{leaseData?.users?.full_name || "—"}</td>
                     )}
@@ -236,29 +206,28 @@ function RentTable({
                       {leaseData?.units?.properties && `, ${leaseData.units.properties.address}`}
                     </td>
                     <td className="mono" style={{ fontSize: 12 }}>
-                      {new Date(payment.due_date).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })}
+                      {formatDay(payment.due_date)}
                     </td>
                     <td>
                       <span className="mono" style={{ fontWeight: 500 }}>{fmtFull(payment.amount_due)}</span>
-                      {isPartial && payment.amount_paid > 0 && (
-                        <div className="mono muted" style={{ fontSize: 11 }}>{fmtFull(payment.amount_paid)} received</div>
+                      {state !== "paid" && payment.amount_paid > 0 && (
+                        <div className="mono muted" style={{ fontSize: 11 }}>{fmtFull(payment.amount_paid)} received, {fmtFull(owing)} owing</div>
                       )}
                     </td>
-                    <td><Pill tone={statusTone}>{statusLabel}</Pill></td>
+                    <td><Pill tone={STATE_LABELS[state].tone}>{STATE_LABELS[state].label}</Pill></td>
                     <td style={{ textAlign: "right" }}>
-                      {isAdmin && awaitingConfirm && <ConfirmButton paymentId={payment.id} />}
-                      {isAdmin && !awaitingConfirm && !isPaid && (payment.status === "pending" || isPartial) && (
-                        <span className="muted" style={{ fontSize: 12 }}>—</span>
+                      {state === "paid" && <span className="muted" style={{ fontSize: 12 }}>—</span>}
+                      {isAdmin && state !== "paid" && (
+                        <RentActions paymentId={payment.id} awaiting={state === "awaiting"} owing={owing} />
                       )}
-                      {isAdmin && isPaid && <span className="muted" style={{ fontSize: 12 }}>—</span>}
-                      {isAdmin && isOverdue && (
+                      {isAdmin && state === "late" && (
                         // TODO: Resend email integration
-                        <button className="btn btn-ghost" style={{ padding: "5px 14px", fontSize: 12 }} disabled>Remind</button>
+                        <button className="btn btn-ghost" style={{ padding: "5px 14px", fontSize: 12, marginLeft: 8 }} disabled>Remind</button>
                       )}
-                      {!isAdmin && payment.status === "pending" && !payment.tenant_marked_paid && (
+                      {!isAdmin && state === "awaiting" && <span className="muted" style={{ fontSize: 12 }}>Waiting for landlord</span>}
+                      {!isAdmin && (state === "pending" || state === "late" || state === "partial") && (
                         <MarkPaidButton paymentId={payment.id} />
                       )}
-                      {!isAdmin && (isPaid || awaitingConfirm) && <span className="muted" style={{ fontSize: 12 }}>—</span>}
                     </td>
                   </tr>
                 );

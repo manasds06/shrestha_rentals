@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import { requireAuth } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { getMyUnits } from "@/lib/my-units";
 import ViewDocumentButton from "./view-document-button";
 import Pill from "@/components/ui/Pill";
+import { formatTimestampDay } from "@/lib/dates";
 
 const fmtFull = (v: number) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(v);
@@ -15,10 +17,10 @@ export default async function TenantUnitPage() {
 
   const { data: lease } = await supabase
     .from("leases")
-    .select("*, units(id, unit_name, bedrooms, bathrooms, monthly_rent, property_id, properties(address, city)), lease_document_url")
+    .select("*, units(id, unit_name, bedrooms, bathrooms, monthly_rent, property_id)")
     .eq("tenant_id", user.id)
     .eq("status", "active")
-    .single();
+    .maybeSingle();
 
   if (!lease) {
     return (
@@ -33,8 +35,9 @@ export default async function TenantUnitPage() {
 
   const unitData = lease.units as unknown as {
     id: string; unit_name: string; bedrooms: number; bathrooms: number;
-    monthly_rent: number; property_id: string; properties: { address: string; city: string } | null;
+    monthly_rent: number; property_id: string;
   } | null;
+  const myUnit = (await getMyUnits(supabase)).find((u) => u.lease_id === lease.id);
 
   let utilities: { id: string; utility_type: string; provider: string; monthly_amount: number; paid_by: string; due_day_of_month: number }[] = [];
   if (unitData) {
@@ -46,11 +49,11 @@ export default async function TenantUnitPage() {
     utilities = unitUtilities || [];
   }
 
-  let documents: { id: string; name: string; document_type: string; file_url: string; created_at: string }[] = [];
+  let documents: { id: string; name: string; document_type: string; created_at: string }[] = [];
   if (unitData) {
     const { data: unitDocs } = await supabase
       .from("documents")
-      .select("id, name, document_type, file_url, created_at")
+      .select("id, name, document_type, created_at")
       .eq("unit_id", unitData.id)
       .order("created_at", { ascending: false });
     documents = unitDocs || [];
@@ -72,7 +75,7 @@ export default async function TenantUnitPage() {
           <div>
             <span className="muted">Property address</span>
             <p style={{ fontWeight: 500, marginTop: 2 }}>
-              {unitData?.properties?.address || "—"}{unitData?.properties?.city && `, ${unitData.properties.city}`}
+              {myUnit ? `${myUnit.address}, ${myUnit.city}` : "—"}
             </p>
           </div>
           <div>
@@ -140,8 +143,8 @@ export default async function TenantUnitPage() {
                   <tr key={doc.id}>
                     <td style={{ fontWeight: 500 }}>{doc.name}</td>
                     <td><Pill>{doc.document_type}</Pill></td>
-                    <td className="mono muted" style={{ fontSize: 12 }}>{new Date(doc.created_at).toLocaleDateString("en-CA")}</td>
-                    <td style={{ textAlign: "right" }}><ViewDocumentButton filePath={doc.file_url} /></td>
+                    <td className="mono muted" style={{ fontSize: 12 }}>{formatTimestampDay(doc.created_at)}</td>
+                    <td style={{ textAlign: "right" }}><ViewDocumentButton documentId={doc.id} /></td>
                   </tr>
                 ))}
               </tbody>

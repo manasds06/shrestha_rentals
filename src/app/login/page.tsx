@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 
@@ -11,6 +11,30 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const supabase = createClient();
+
+  const [notice, setNotice] = useState("");
+
+  // Supabase falls back to the site root, and so to this page, when the
+  // set-password address is not on its redirect allow list.
+  useEffect(() => {
+    if (window.location.hash.includes("access_token=")) {
+      window.location.replace(`/auth/set-password${window.location.hash}`);
+    }
+  }, []);
+
+  async function handleReset() {
+    setError("");
+    setNotice("");
+    if (!email) {
+      setError("Enter your email first.");
+      return;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/auth/callback?next=/auth/set-password`,
+    });
+    if (error) setError(error.message);
+    else setNotice("If that address has an account, a reset link is on its way. Open it in this browser.");
+  }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -96,6 +120,10 @@ export default function LoginPage() {
           <button type="submit" disabled={loading} className="btn btn-primary" style={{ width: "100%" }}>
             {loading ? "Signing in..." : "Sign in"}
           </button>
+          <button type="button" onClick={handleReset} className="btn btn-ghost" style={{ width: "100%" }}>
+            Forgot password
+          </button>
+          {notice && <p role="status" className="muted" style={{ fontSize: 13 }}>{notice}</p>}
         </form>
       </div>
     </div>

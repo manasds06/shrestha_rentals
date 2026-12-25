@@ -3,97 +3,94 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin, requireAuth } from "@/lib/auth";
+import { todayInOntario } from "@/lib/dates";
+import { amountOwing, monthOf, nextMonthOf, rentSchedule } from "@/lib/rent";
 
-export async function generatePaymentSchedule(leaseId: string) {
+type Client = Awaited<ReturnType<typeof createClient>>;
+type Lease = { id: string; start_date: string; end_date: string; monthly_rent: number };
+
+// Adds the payments a lease is missing. Months that already have one are
+// skipped, and the unique index settles two clicks at the same moment.
+async function addMissingPayments(supabase: Client, leases: Lease[], includeMonth: (month: string) => boolean) {
+  const { data: existing, error: readError } = await supabase
+    .from("rent_payments")
+    .select("lease_id, due_date")
+    .in("lease_id", leases.map((l) => l.id));
+  if (readError) return { error: readError.message };
+
+  const taken = new Set((existing || []).map((p) => `${p.lease_id} ${monthOf(p.due_date)}`));
+  const rows = leases.flatMap((lease) =>
+    rentSchedule(lease)
+      .filter((p) => includeMonth(monthOf(p.due_date)) && !taken.has(`${lease.id} ${monthOf(p.due_date)}`))
+      .map((p) => ({ lease_id: lease.id, ...p }))
+  );
+  if (rows.length === 0) return { error: "Nothing to add: those payments already exist." };
+
+  const { data, error } = await supabase
+    .from("rent_payments")
+    .upsert(rows, { onConflict: "lease_id,due_date", ignoreDuplicates: true })
+    .select("id");
+  if (error) return { error: error.message };
+  return { success: true, count: data.length };
+}
+
+function revalidateRent() {
+  revalidatePath("/dashboard/leases", "layout");
+  revalidatePath("/dashboard/rent");
+  revalidatePath("/dashboard");
+}
+
+export async function generatePaymentSchedule(leaseId: string, includePast = false) {
   await requireAdmin();
   const supabase = await createClient();
 
-  // Check if payments already exist for this lease
-  const { count } = await supabase
-    .from("rent_payments")
-    .select("id", { count: "exact", head: true })
-    .eq("lease_id", leaseId);
-
-  if (count && count > 0) {
-    return { error: "Payment schedule already exists for this lease." };
-  }
-
   const { data: lease } = await supabase
     .from("leases")
-    .select("start_date, end_date, monthly_rent")
+    .select("id, start_date, end_date, monthly_rent, status")
     .eq("id", leaseId)
     .single();
 
-  if (!lease) {
-    return { error: "Lease not found." };
-  }
+  if (!lease) return { error: "Lease not found." };
+  if (lease.status !== "active") return { error: "This lease is not active." };
 
-  const payments: {
-    lease_id: string;
-    due_date: string;
-    amount_due: number;
-    amount_paid: number;
-    status: string;
-    tenant_marked_paid: boolean;
-    admin_confirmed: boolean;
-  }[] = [];
+  const thisMonth = monthOf(todayInOntario());
+  const result = await addMissingPayments(supabase, [lease], (month) => includePast || month >= thisMonth);
+  revalidateRent();
+  return result;
+}
 
-  const start = new Date(lease.start_date);
-  const end = new Date(lease.end_date);
+export async function generateNextCycle() {
+  await requireAdmin();
+  const supabase = await createClient();
 
-  // Generate one payment per month, due on the 1st
-  let current = new Date(start.getFullYear(), start.getMonth(), 1);
-  if (current < start) {
-    current.setMonth(current.getMonth() + 1);
-  }
+  const nextMonth = nextMonthOf(todayInOntario());
+  const { data: activeLeases } = await supabase
+    .from("leases")
+    .select("id, start_date, end_date, monthly_rent")
+    .eq("status", "active");
 
-  while (current <= end) {
-    const dueDate = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, "0")}-01`;
+  const covering = (activeLeases || []).filter(
+    (l) => monthOf(l.start_date) <= nextMonth && monthOf(l.end_date) >= nextMonth
+  );
+  if (covering.length === 0) return { error: "No active leases cover next month." };
 
-    payments.push({
-      lease_id: leaseId,
-      due_date: dueDate,
-      amount_due: lease.monthly_rent,
-      amount_paid: 0,
-      status: "pending",
-      tenant_marked_paid: false,
-      admin_confirmed: false,
-    });
-
-    current.setMonth(current.getMonth() + 1);
-  }
-
-  if (payments.length === 0) {
-    return { error: "No payment periods found for this lease." };
-  }
-
-  const { error } = await supabase.from("rent_payments").insert(payments);
-
-  if (error) {
-    return { error: error.message };
-  }
-
-  revalidatePath(`/dashboard/leases/${leaseId}`);
-  revalidatePath("/dashboard/rent");
-  revalidatePath("/dashboard");
-  return { success: true, count: payments.length };
+  const result = await addMissingPayments(supabase, covering, (month) => month === nextMonth);
+  revalidateRent();
+  return result;
 }
 
 export async function confirmPayment(paymentId: string) {
   await requireAdmin();
   const supabase = await createClient();
 
-  const today = new Date().toISOString().split("T")[0];
-
   const { data: payment } = await supabase
     .from("rent_payments")
-    .select("amount_due")
+    .select("amount_due, status")
     .eq("id", paymentId)
     .single();
 
-  if (!payment) {
-    return { error: "Payment not found." };
-  }
+  if (!payment) return { error: "Payment not found." };
+  if (payment.status === "paid") return { error: "This payment is already confirmed." };
 
   const { error } = await supabase
     .from("rent_payments")
@@ -101,83 +98,73 @@ export async function confirmPayment(paymentId: string) {
       admin_confirmed: true,
       status: "paid",
       amount_paid: payment.amount_due,
-      paid_date: today,
+      paid_date: todayInOntario(),
     })
     .eq("id", paymentId);
 
-  if (error) {
-    return { error: error.message };
-  }
-
-  revalidatePath("/dashboard/rent");
-  revalidatePath("/dashboard");
+  if (error) return { error: error.message };
+  revalidateRent();
 }
 
-export async function generateNextCycle() {
+// Records money the landlord received, in full or in part.
+export async function recordPayment(paymentId: string, amount: number) {
   await requireAdmin();
   const supabase = await createClient();
 
-  const now = new Date();
-  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const dueDate = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, "0")}-01`;
+  const { data: payment } = await supabase.from("rent_payments").select("*").eq("id", paymentId).single();
+  if (!payment) return { error: "Payment not found." };
 
-  const { data: activeLeases } = await supabase
-    .from("leases")
-    .select("id, monthly_rent, end_date")
-    .eq("status", "active")
-    .gte("end_date", dueDate);
+  const owing = amountOwing(payment);
+  const received = Math.round(amount * 100) / 100;
+  if (!(received > 0)) return { error: "Enter an amount above zero." };
+  if (received > owing) return { error: `Only $${owing.toFixed(2)} is owing.` };
 
-  if (!activeLeases || activeLeases.length === 0) {
-    return { error: "No active leases cover next month." };
-  }
-
-  const { data: existing } = await supabase
+  const settled = received === owing;
+  const { data: updated, error } = await supabase
     .from("rent_payments")
-    .select("lease_id")
-    .eq("due_date", dueDate)
-    .in("lease_id", activeLeases.map((l) => l.id));
+    .update({
+      amount_paid: settled ? payment.amount_due : Math.round((Number(payment.amount_paid) + received) * 100) / 100,
+      status: settled ? "paid" : "partial",
+      admin_confirmed: settled,
+      // After a part payment the tenant can mark the rest as paid
+      tenant_marked_paid: settled ? payment.tenant_marked_paid : false,
+      paid_date: todayInOntario(),
+    })
+    .eq("id", paymentId)
+    .eq("amount_paid", payment.amount_paid)
+    .select("id");
 
-  const existingSet = new Set((existing || []).map((e) => e.lease_id));
-  const newPayments = activeLeases
-    .filter((l) => !existingSet.has(l.id))
-    .map((l) => ({
-      lease_id: l.id,
-      due_date: dueDate,
-      amount_due: l.monthly_rent,
-      amount_paid: 0,
-      status: "pending",
-      tenant_marked_paid: false,
-      admin_confirmed: false,
-    }));
-
-  if (newPayments.length === 0) {
-    return { error: "Next cycle already generated for all leases." };
-  }
-
-  const { error } = await supabase.from("rent_payments").insert(newPayments);
   if (error) return { error: error.message };
+  if (updated.length === 0) return { error: "This payment just changed. Reload and try again." };
+  revalidateRent();
+}
 
-  revalidatePath("/dashboard/rent");
-  revalidatePath("/dashboard");
-  return { success: true, count: newPayments.length };
+// The tenant said they paid but the money did not arrive.
+export async function rejectPayment(paymentId: string) {
+  await requireAdmin();
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("rent_payments")
+    .update({ tenant_marked_paid: false })
+    .eq("id", paymentId)
+    .eq("admin_confirmed", false);
+
+  if (error) return { error: error.message };
+  revalidateRent();
 }
 
 export async function tenantMarkPaid(paymentId: string) {
   await requireAuth();
   const supabase = await createClient();
 
-  // Calls the SECURITY DEFINER function which:
-  // 1. Verifies the caller owns the payment via lease.tenant_id
-  // 2. Only sets tenant_marked_paid = true — nothing else
-  // Tenants have NO direct UPDATE policy on rent_payments.
+  // SECURITY DEFINER function: checks the caller owns the payment and only
+  // sets tenant_marked_paid. Tenants have no UPDATE policy on rent_payments.
   const { error } = await supabase.rpc("mark_rent_paid", {
     payment_id: paymentId,
   });
 
-  if (error) {
-    return { error: error.message };
-  }
-
+  if (error) return { error: error.message };
   revalidatePath("/dashboard/rent");
   revalidatePath("/dashboard");
 }

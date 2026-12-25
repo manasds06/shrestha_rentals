@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import { createUnit } from "../actions";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
 
 export default async function NewUnitPage({
   params,
@@ -23,9 +24,9 @@ export default async function NewUnitPage({
     notFound();
   }
 
-  async function handleCreate(formData: FormData) {
+  async function handleCreate(_previous: FormResult, formData: FormData) {
     "use server";
-    await createUnit(id, formData);
+    return await createUnit(id, formData);
   }
 
   return (
@@ -37,7 +38,7 @@ export default async function NewUnitPage({
         <h1 className="page-title" style={{ marginTop: 12 }}>Add unit</h1>
       </div>
 
-      <form action={handleCreate} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <ActionForm action={handleCreate} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div style={{ gridColumn: "1 / -1" }}>
             <label htmlFor="unit_name">Unit name</label>
@@ -73,7 +74,7 @@ export default async function NewUnitPage({
           <button type="submit" className="btn btn-primary">Create unit</button>
           <Link href={`/dashboard/properties/${id}`} className="btn btn-ghost">Cancel</Link>
         </div>
-      </form>
+      </ActionForm>
     </div>
   );
 }

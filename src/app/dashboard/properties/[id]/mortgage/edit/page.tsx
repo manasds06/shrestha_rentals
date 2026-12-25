@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import { updateMortgage } from "../../../actions";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
 
 export default async function EditMortgagePage({
   params,
@@ -23,9 +24,9 @@ export default async function EditMortgagePage({
     notFound();
   }
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(_previous: FormResult, formData: FormData) {
     "use server";
-    await updateMortgage(id, formData);
+    return await updateMortgage(id, formData);
   }
 
   return (
@@ -37,7 +38,7 @@ export default async function EditMortgagePage({
         <h1 className="page-title" style={{ marginTop: 12 }}>Edit mortgage</h1>
       </div>
 
-      <form action={handleSubmit} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <ActionForm action={handleSubmit} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div>
             <label htmlFor="mortgage_amount">Original mortgage amount ($)</label>
@@ -64,7 +65,7 @@ export default async function EditMortgagePage({
           <button type="submit" className="btn btn-primary">Save changes</button>
           <Link href={`/dashboard/properties/${id}`} className="btn btn-ghost">Cancel</Link>
         </div>
-      </form>
+      </ActionForm>
     </div>
   );
 }

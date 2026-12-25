@@ -15,7 +15,7 @@ export async function uploadDocument(
 
   const file = formData.get("file") as File;
   if (!file || file.size === 0) {
-    throw new Error("No file selected");
+    return { error: "No file selected" };
   }
 
   const documentType = formData.get("document_type") as string;
@@ -29,12 +29,25 @@ export async function uploadDocument(
     .upload(filePath, file);
 
   if (uploadError) {
-    throw new Error(`File upload failed: ${uploadError.message}`);
+    return { error: `File upload failed: ${uploadError.message}` };
+  }
+
+  // Leases, inspections and IDs belong to a person, not to the unit, so tie
+  // them to the current tenant. Without one, only the landlord can see them.
+  let tenantId: string | null = null;
+  if (documentType !== "other") {
+    const { data: activeLeases } = await supabase
+      .from("leases")
+      .select("tenant_id")
+      .eq("unit_id", unitId)
+      .eq("status", "active");
+    if (activeLeases?.length === 1) tenantId = activeLeases[0].tenant_id;
   }
 
   const { error } = await supabase.from("documents").insert({
     unit_id: unitId,
     property_id: propertyId,
+    tenant_id: tenantId,
     document_type: documentType,
     name,
     file_url: filePath,
@@ -43,7 +56,7 @@ export async function uploadDocument(
 
   if (error) {
     await supabase.storage.from("documents").remove([filePath]);
-    throw new Error(error.message);
+    return { error: error.message };
   }
 
   revalidatePath(
@@ -84,13 +97,24 @@ export async function deleteDocument(
   );
 }
 
-export async function getSignedUrl(filePath: string): Promise<string> {
+export async function getSignedUrl(documentId: string): Promise<string> {
   await requireAuth();
   const supabase = await createClient();
 
+  // Runs under the caller's RLS: no row means they may not open the file.
+  const { data: doc } = await supabase
+    .from("documents")
+    .select("file_url")
+    .eq("id", documentId)
+    .maybeSingle();
+
+  if (!doc) {
+    throw new Error("Document not found");
+  }
+
   const { data, error } = await supabase.storage
     .from("documents")
-    .createSignedUrl(filePath, 60);
+    .createSignedUrl(doc.file_url, 60);
 
   if (error || !data?.signedUrl) {
     throw new Error("Could not generate signed URL");

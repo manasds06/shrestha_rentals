@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import { createUtility } from "../actions";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
 
 export default async function NewUtilityPage({
   params,
@@ -29,9 +30,9 @@ export default async function NewUtilityPage({
     .eq("property_id", id)
     .order("created_at", { ascending: true });
 
-  async function handleCreate(formData: FormData) {
+  async function handleCreate(_previous: FormResult, formData: FormData) {
     "use server";
-    await createUtility(id, formData);
+    return await createUtility(id, formData);
   }
 
   return (
@@ -43,7 +44,7 @@ export default async function NewUtilityPage({
         <h1 className="page-title" style={{ marginTop: 12 }}>Add utility</h1>
       </div>
 
-      <form action={handleCreate} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <ActionForm action={handleCreate} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div>
             <label htmlFor="utility_type">Utility type</label>
@@ -101,7 +102,7 @@ export default async function NewUtilityPage({
           <button type="submit" className="btn btn-primary">Add utility</button>
           <Link href={`/dashboard/properties/${id}`} className="btn btn-ghost">Cancel</Link>
         </div>
-      </form>
+      </ActionForm>
     </div>
   );
 }

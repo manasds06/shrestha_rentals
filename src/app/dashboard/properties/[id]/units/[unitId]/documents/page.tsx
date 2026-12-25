@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { uploadDocument } from "./actions";
 import DeleteDocumentButton from "./delete-document-button";
 import ViewDocumentButton from "./view-document-button";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
+import { formatTimestampDay } from "@/lib/dates";
 
 const TYPE_LABEL: Record<string, string> = {
   lease: "Lease",
@@ -36,13 +38,13 @@ export default async function UnitDocumentsPage({
 
   const { data: documents } = await supabase
     .from("documents")
-    .select("*, users:uploaded_by(full_name)")
+    .select("*, users:uploaded_by(full_name), tenant:tenant_id(full_name, email)")
     .eq("unit_id", unitId)
     .order("created_at", { ascending: false });
 
-  async function handleUpload(formData: FormData) {
+  async function handleUpload(_previous: FormResult, formData: FormData) {
     "use server";
-    await uploadDocument(propertyId, unitId, formData);
+    return await uploadDocument(propertyId, unitId, formData);
   }
 
   return (
@@ -60,7 +62,7 @@ export default async function UnitDocumentsPage({
       {/* Upload form */}
       <div className="section">
         <h3 className="section-title">Upload document</h3>
-        <form action={handleUpload} className="card" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 480 }}>
+        <ActionForm action={handleUpload} className="card" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 480 }}>
           <div>
             <label htmlFor="document_type">Document type</label>
             <select id="document_type" name="document_type" required defaultValue="lease">
@@ -84,7 +86,7 @@ export default async function UnitDocumentsPage({
           <div>
             <button type="submit" className="btn btn-primary">Upload</button>
           </div>
-        </form>
+        </ActionForm>
       </div>
 
       {/* Documents list */}
@@ -104,12 +106,19 @@ export default async function UnitDocumentsPage({
                   <th>Type</th>
                   <th>Uploaded</th>
                   <th>By</th>
+                  <th>Visible to</th>
                   <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {documents.map((doc) => {
                   const uploaderData = doc.users as unknown as { full_name: string } | null;
+                  const tenantData = doc.tenant as unknown as { full_name: string; email: string } | null;
+                  const visibleTo = tenantData
+                    ? tenantData.full_name || tenantData.email
+                    : doc.document_type === "other"
+                      ? "Current tenant"
+                      : "Landlord only";
 
                   return (
                     <tr key={doc.id}>
@@ -120,14 +129,15 @@ export default async function UnitDocumentsPage({
                         </span>
                       </td>
                       <td className="muted">
-                        {new Date(doc.created_at).toLocaleDateString("en-CA")}
+                        {formatTimestampDay(doc.created_at)}
                       </td>
                       <td className="muted">
                         {uploaderData?.full_name || "—"}
                       </td>
+                      <td className="muted">{visibleTo}</td>
                       <td style={{ textAlign: "right" }}>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-                          <ViewDocumentButton filePath={doc.file_url} />
+                          <ViewDocumentButton documentId={doc.id} />
                           <DeleteDocumentButton
                             propertyId={propertyId}
                             unitId={unitId}

@@ -1,3 +1,4 @@
+import type { FormResult } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -6,6 +7,11 @@ import ExpenseForm from "../expense-form";
 
 export default async function NewExpensePage() {
   await requireAdmin();
+
+  async function handleCreate(_previous: FormResult, formData: FormData) {
+    "use server";
+    return await createExpense(formData);
+  }
   const supabase = await createClient();
 
   const { data: properties } = await supabase
@@ -28,7 +34,7 @@ export default async function NewExpensePage() {
       </div>
 
       <ExpenseForm
-        action={createExpense}
+        action={handleCreate}
         properties={properties || []}
         units={units || []}
       />
