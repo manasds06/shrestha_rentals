@@ -1,22 +1,24 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 export default function MessageForm({
   action,
 }: {
-  action: (formData: FormData) => void;
+  action: (formData: FormData) => Promise<{ error?: string } | void>;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const [error, setError] = useState("");
 
   return (
     <form
       ref={formRef}
-      action={(formData) => {
-        action(formData);
-        formRef.current?.reset();
+      action={async (formData) => {
+        const result = await action(formData);
+        setError(result?.error ? "Your message was not sent. Please try again." : "");
+        if (!result?.error) formRef.current?.reset();
       }}
-      style={{ display: "flex", gap: 12 }}
+      style={{ display: "flex", flexWrap: "wrap", gap: 12 }}
     >
       <textarea
         name="content"
@@ -28,6 +30,7 @@ export default function MessageForm({
       <button type="submit" className="btn btn-primary" style={{ alignSelf: "flex-end" }}>
         Send
       </button>
+      {error && <p role="alert" style={{ width: "100%", fontSize: 13, fontWeight: 500 }}>{error}</p>}
     </form>
   );
 }

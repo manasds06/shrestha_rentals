@@ -134,6 +134,18 @@ test("someone who is not signed in, or has no lease, reads nothing", async () =>
     if (table !== "users") assert.deepEqual(await must(clients.stranger.from(table).select("*")), [], `stranger ${table}`);
   }
   assert.deepEqual(await must(clients.stranger.rpc("get_landlord")), []);
+  assert.deepEqual(await must(clients.stranger.rpc("get_my_units")), []);
+  assert.ok((await anon.rpc("get_my_units")).error);
+});
+
+test("a tenant sees the address of their own unit, without the property's finances", async () => {
+  const mine = await must(clients.alice.rpc("get_my_units"));
+  assert.deepEqual(mine, [{ lease_id: leases.alice.id, unit_id: units.one.id, unit_name: "one", address: property.address, city: "Testville" }]);
+});
+
+test("a lease cannot have two payments for the same due date", async () => {
+  const { error } = await clients.landlord.from("rent_payments").insert({ lease_id: leases.bob.id, due_date: "2026-02-01", amount_due: 1 });
+  assert.equal(error?.code, "23505");
 });
 
 test("a tenant cannot change leases, payments, units, documents or requests, even their own", async () => {

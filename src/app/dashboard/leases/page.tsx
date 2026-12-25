@@ -2,14 +2,9 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import Pill from "@/components/ui/Pill";
+import { daysBetween, todayInOntario } from "@/lib/dates";
 
-function daysUntil(dateStr: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr);
-  target.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
+const daysUntil = (day: string) => daysBetween(todayInOntario(), day);
 
 const fmtFull = (v: number) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(v);

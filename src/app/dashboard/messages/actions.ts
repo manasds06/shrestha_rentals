@@ -18,7 +18,7 @@ export async function sendMessage(recipientId: string, formData: FormData) {
   });
 
   if (error) {
-    throw new Error(error.message);
+    return { error: error.message };
   }
 
   revalidatePath("/dashboard/messages");

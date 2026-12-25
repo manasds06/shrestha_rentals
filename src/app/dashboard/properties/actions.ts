@@ -90,6 +90,13 @@ export async function deleteProperty(id: string) {
   await requireAdmin();
   const supabase = await createClient();
 
+  // Deleting a property also deletes its leases and rent history
+  const { count } = await supabase
+    .from("leases")
+    .select("id, units!inner(property_id)", { count: "exact", head: true })
+    .eq("units.property_id", id);
+  if (count) return { error: "This property has leases on record, so it can't be deleted." };
+
   const { error } = await supabase.from("properties").delete().eq("id", id);
 
   if (error) {

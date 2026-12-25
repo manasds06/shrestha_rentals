@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { createProperty } from "../actions";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
 
 export default async function NewPropertyPage() {
   await requireAdmin();
 
-  async function handleCreate(formData: FormData) {
+  async function handleCreate(_previous: FormResult, formData: FormData) {
     "use server";
-    await createProperty(formData);
+    return await createProperty(formData);
   }
 
   return (
@@ -19,7 +20,7 @@ export default async function NewPropertyPage() {
         <h1 className="page-title" style={{ marginTop: 12 }}>Add property</h1>
       </div>
 
-      <form action={handleCreate} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <ActionForm action={handleCreate} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div style={{ gridColumn: "1 / -1" }}>
             <label htmlFor="address">Address</label>
@@ -86,7 +87,7 @@ export default async function NewPropertyPage() {
           <button type="submit" className="btn btn-primary">Create property</button>
           <Link href="/dashboard/properties" className="btn btn-ghost">Cancel</Link>
         </div>
-      </form>
+      </ActionForm>
     </div>
   );
 }

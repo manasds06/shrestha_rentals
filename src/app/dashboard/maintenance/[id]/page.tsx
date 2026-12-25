@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { updateMaintenanceRequest } from "../actions";
 import ResolveButton from "./resolve-button";
 import Pill from "@/components/ui/Pill";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
+import { formatTimestampDay } from "@/lib/dates";
 
 export default async function MaintenanceDetailPage({
   params,
@@ -25,9 +27,9 @@ export default async function MaintenanceDetailPage({
 
   const tenantData = request.users as unknown as { full_name: string; email: string; phone: string | null } | null;
   const unitData = request.units as unknown as { unit_name: string; properties: { address: string; city: string } | null } | null;
-  async function handleUpdate(formData: FormData) {
+  async function handleUpdate(_previous: FormResult, formData: FormData) {
     "use server";
-    await updateMaintenanceRequest(id, formData);
+    return await updateMaintenanceRequest(id, formData);
   }
   const canResolve = request.status === "open" || request.status === "in_progress";
   const priorityTone = request.priority === "high" ? "bad" : request.priority === "medium" ? "warn" : "default";
@@ -42,7 +44,7 @@ export default async function MaintenanceDetailPage({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", marginBottom: 24 }}>
         <div>
           <h2 className="serif" style={{ fontSize: 24, marginBottom: 4 }}>{request.title}</h2>
-          <p className="muted" style={{ fontSize: 13 }}>Submitted {new Date(request.created_at).toLocaleDateString("en-CA")}</p>
+          <p className="muted" style={{ fontSize: 13 }}>Submitted {formatTimestampDay(request.created_at)}</p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Pill tone={priorityTone}>{request.priority}</Pill>
@@ -72,7 +74,7 @@ export default async function MaintenanceDetailPage({
               <div>
                 <span className="muted">Resolved at</span>
                 <p className="mono" style={{ fontSize: 12, marginTop: 2 }}>
-                  {new Date(request.resolved_at).toLocaleDateString("en-CA")}
+                  {formatTimestampDay(request.resolved_at)}
                 </p>
               </div>
             )}
@@ -106,7 +108,7 @@ export default async function MaintenanceDetailPage({
 
       <div className="card">
         <h3 className="upper" style={{ marginBottom: 16 }}>Update request</h3>
-        <form action={handleUpdate} style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 480 }}>
+        <ActionForm action={handleUpdate} style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 480 }}>
           <div>
             <label htmlFor="status">Status</label>
             <select id="status" name="status" defaultValue={request.status}>
@@ -121,7 +123,7 @@ export default async function MaintenanceDetailPage({
             <textarea id="admin_notes" name="admin_notes" rows={4} defaultValue={request.admin_notes || ""} placeholder="Add notes visible to the tenant..." />
           </div>
           <button type="submit" className="btn btn-primary" style={{ alignSelf: "start" }}>Save changes</button>
-        </form>
+        </ActionForm>
       </div>
     </div>
   );

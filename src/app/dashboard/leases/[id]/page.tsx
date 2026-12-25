@@ -6,14 +6,9 @@ import TerminateLeaseButton from "./terminate-button";
 import GeneratePaymentsButton from "./generate-payments-button";
 import Pill from "@/components/ui/Pill";
 import Stat from "@/components/ui/Stat";
+import { daysBetween, todayInOntario } from "@/lib/dates";
 
-function daysUntil(dateStr: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr);
-  target.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
+const daysUntil = (day: string) => daysBetween(todayInOntario(), day);
 
 const fmtFull = (v: number) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(v);
@@ -113,7 +108,7 @@ export default async function LeaseDetailPage({
       <div className="section">
         <div className="section-head">
           <h3 className="section-title">Rent payments</h3>
-          {isActive && !hasPayments && <GeneratePaymentsButton leaseId={id} />}
+          {isActive && <GeneratePaymentsButton leaseId={id} />}
           {hasPayments && <Link href={`/dashboard/rent?lease=${id}`} className="section-link">View all →</Link>}
         </div>
         {hasPayments ? (
@@ -125,7 +120,7 @@ export default async function LeaseDetailPage({
           </div>
         ) : (
           <div className="card" style={{ textAlign: "center", padding: 40 }}>
-            <p className="muted">No payment records yet. Generate a payment schedule to start tracking rent.</p>
+            <p className="muted">No payment records yet. Add the missing payments to start tracking rent.</p>
           </div>
         )}
       </div>

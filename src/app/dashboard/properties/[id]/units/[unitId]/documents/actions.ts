@@ -15,7 +15,7 @@ export async function uploadDocument(
 
   const file = formData.get("file") as File;
   if (!file || file.size === 0) {
-    throw new Error("No file selected");
+    return { error: "No file selected" };
   }
 
   const documentType = formData.get("document_type") as string;
@@ -29,7 +29,7 @@ export async function uploadDocument(
     .upload(filePath, file);
 
   if (uploadError) {
-    throw new Error(`File upload failed: ${uploadError.message}`);
+    return { error: `File upload failed: ${uploadError.message}` };
   }
 
   // Leases, inspections and IDs belong to a person, not to the unit, so tie
@@ -56,7 +56,7 @@ export async function uploadDocument(
 
   if (error) {
     await supabase.storage.from("documents").remove([filePath]);
-    throw new Error(error.message);
+    return { error: error.message };
   }
 
   revalidatePath(

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import Pill from "@/components/ui/Pill";
+import { formatTimestampDay } from "@/lib/dates";
 
 export default async function MaintenancePage() {
   const { user, profile } = await requireAuth();
@@ -79,7 +80,7 @@ export default async function MaintenancePage() {
                       </>
                     )}
                     <td className="mono muted" style={{ fontSize: 12 }}>
-                      {new Date(req.created_at).toLocaleDateString("en-CA")}
+                      {formatTimestampDay(req.created_at)}
                     </td>
                     {!isAdmin && <td className="muted" style={{ fontSize: 12 }}>{req.admin_notes || "—"}</td>}
                   </tr>

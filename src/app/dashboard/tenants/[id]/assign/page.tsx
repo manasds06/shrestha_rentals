@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import { assignTenantToUnit } from "../../actions";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
 
 export default async function AssignTenantPage({
   params,
@@ -55,9 +56,9 @@ export default async function AssignTenantPage({
     .eq("status", "vacant")
     .order("created_at", { ascending: true });
 
-  async function handleAssign(formData: FormData) {
+  async function handleAssign(_previous: FormResult, formData: FormData) {
     "use server";
-    await assignTenantToUnit(id, formData);
+    return await assignTenantToUnit(id, formData);
   }
 
   return (
@@ -81,7 +82,7 @@ export default async function AssignTenantPage({
           </p>
         </div>
       ) : (
-        <form action={handleAssign} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <ActionForm action={handleAssign} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
             <div style={{ gridColumn: "1 / -1" }}>
               <label htmlFor="unit_id">Unit</label>
@@ -127,7 +128,7 @@ export default async function AssignTenantPage({
             <button type="submit" className="btn btn-primary">Create lease</button>
             <Link href={`/dashboard/tenants/${id}`} className="btn btn-ghost">Cancel</Link>
           </div>
-        </form>
+        </ActionForm>
       )}
     </div>
   );

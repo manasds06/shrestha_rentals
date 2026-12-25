@@ -2,7 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAuth } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { getMyUnits } from "@/lib/my-units";
 import { submitMaintenanceRequest } from "../actions";
+import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
 
 export default async function NewMaintenanceRequestPage() {
   const { user, profile } = await requireAuth();
@@ -11,10 +13,10 @@ export default async function NewMaintenanceRequestPage() {
   const supabase = await createClient();
   const { data: lease } = await supabase
     .from("leases")
-    .select("units(unit_name, properties(address))")
+    .select("id")
     .eq("tenant_id", user.id)
     .eq("status", "active")
-    .single();
+    .maybeSingle();
 
   if (!lease) {
     return (
@@ -27,7 +29,7 @@ export default async function NewMaintenanceRequestPage() {
     );
   }
 
-  const unitData = lease.units as unknown as { unit_name: string; properties: { address: string } | null } | null;
+  const unit = (await getMyUnits(supabase)).find((u) => u.lease_id === lease.id);
 
   return (
     <div className="page" style={{ maxWidth: 640 }}>
@@ -35,11 +37,11 @@ export default async function NewMaintenanceRequestPage() {
         <Link href="/dashboard/maintenance" className="muted" style={{ fontSize: 13, textDecoration: "none" }}>← Back to requests</Link>
         <h1 className="page-title" style={{ marginTop: 12 }}>New maintenance request</h1>
         <p className="page-sub">
-          For {unitData?.unit_name || "your unit"}{unitData?.properties && ` — ${unitData.properties.address}`}
+          For {unit ? `${unit.unit_name} — ${unit.address}` : "your unit"}
         </p>
       </div>
 
-      <form action={async (formData: FormData) => { "use server"; await submitMaintenanceRequest(formData); }} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <ActionForm action={async (_previous: FormResult, formData: FormData) => { "use server"; return await submitMaintenanceRequest(formData); }} className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div>
           <label htmlFor="title">Title</label>
           <input id="title" name="title" type="text" required placeholder="e.g. Leaking faucet in kitchen" />
@@ -57,7 +59,7 @@ export default async function NewMaintenanceRequestPage() {
           </select>
         </div>
         <button type="submit" className="btn btn-primary" style={{ alignSelf: "start" }}>Submit request</button>
-      </form>
+      </ActionForm>
     </div>
   );
 }

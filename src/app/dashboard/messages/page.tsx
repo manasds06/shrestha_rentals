@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { sendMessage, markThreadAsRead } from "./actions";
 import MessageForm from "./message-form";
 import Pill from "@/components/ui/Pill";
+import { formatTimestamp, formatTimestampDay } from "@/lib/dates";
 
 export default async function MessagesPage() {
   const { user, profile } = await requireAuth();
@@ -81,7 +82,7 @@ async function AdminMessagesView({ userId }: { userId: string }) {
               </div>
               {tenant.lastMessage && (
                 <span className="mono muted" style={{ fontSize: 11, flexShrink: 0, marginLeft: 16 }}>
-                  {new Date(tenant.lastMessage.created_at).toLocaleDateString("en-CA")}
+                  {formatTimestampDay(tenant.lastMessage.created_at)}
                 </span>
               )}
             </Link>
@@ -140,7 +141,7 @@ async function TenantMessagesView({ userId, userName }: { userId: string; userNa
                     <p style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{msg.content}</p>
                   </div>
                   <span className="muted" style={{ fontSize: 11, marginTop: 4 }}>
-                    {isSent ? "You" : admin.full_name || "Landlord"} · {new Date(msg.created_at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                    {isSent ? "You" : admin.full_name || "Landlord"} · {formatTimestamp(msg.created_at)}
                   </span>
                 </div>
               );

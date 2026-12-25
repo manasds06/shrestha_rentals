@@ -17,7 +17,7 @@ export async function submitMaintenanceRequest(formData: FormData) {
     .single();
 
   if (!lease) {
-    throw new Error("No active lease found");
+    return { error: "No active lease found" };
   }
 
   const title = formData.get("title") as string;
@@ -33,7 +33,7 @@ export async function submitMaintenanceRequest(formData: FormData) {
   });
 
   if (error) {
-    throw new Error(error.message);
+    return { error: error.message };
   }
 
   revalidatePath("/dashboard/maintenance");
@@ -54,6 +54,8 @@ export async function updateMaintenanceRequest(
 
   if (status === "resolved") {
     updates.resolved_at = new Date().toISOString();
+  } else if (status !== "closed") {
+    updates.resolved_at = null; // reopened
   }
 
   const { error } = await supabase
@@ -62,7 +64,7 @@ export async function updateMaintenanceRequest(
     .eq("id", requestId);
 
   if (error) {
-    throw new Error(error.message);
+    return { error: error.message };
   }
 
   revalidatePath(`/dashboard/maintenance/${requestId}`);

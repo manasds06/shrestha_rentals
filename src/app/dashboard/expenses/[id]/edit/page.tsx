@@ -1,3 +1,4 @@
+import type { FormResult } from "@/components/ui/ActionForm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
@@ -34,9 +35,9 @@ export default async function EditExpensePage({
     .select("id, unit_name, property_id")
     .order("unit_name");
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(_previous: FormResult, formData: FormData) {
     "use server";
-    await updateExpense(id, formData);
+    return await updateExpense(id, formData);
   }
 
   return (

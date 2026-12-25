@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth";
 import Pill from "@/components/ui/Pill";
+import { formatTimestampDay } from "@/lib/dates";
 
 const fmtFull = (v: number) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(v);
@@ -61,7 +62,7 @@ export default async function TenantDetailPage({
           </div>
           <div>
             <span className="muted">Joined</span>
-            <p style={{ fontWeight: 500 }}>{new Date(tenant.created_at).toLocaleDateString("en-CA")}</p>
+            <p style={{ fontWeight: 500 }}>{formatTimestampDay(tenant.created_at)}</p>
           </div>
         </div>
       </div>

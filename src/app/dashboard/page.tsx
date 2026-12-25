@@ -1,18 +1,15 @@
 import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { getMyUnits } from "@/lib/my-units";
+import { amountOwing, summarizePayments } from "@/lib/rent";
 import Pill from "@/components/ui/Pill";
 import Stat from "@/components/ui/Stat";
 import StackedBar from "@/components/ui/StackedBar";
 import CategoryBars from "@/components/ui/CategoryBars";
+import { daysBetween, todayInOntario, addDays, formatDay, formatMonth, TIME_ZONE } from "@/lib/dates";
 
-function daysUntil(dateStr: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr);
-  target.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
+const daysUntil = (day: string) => daysBetween(todayInOntario(), day);
 
 const fmt = (v: number) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 }).format(v);
@@ -21,7 +18,7 @@ const fmtFull = (v: number) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(v);
 
 function greeting() {
-  const h = new Date().getHours();
+  const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: TIME_ZONE }));
   if (h < 12) return "Good morning";
   if (h < 18) return "Good afternoon";
   return "Good evening";
@@ -30,18 +27,15 @@ function greeting() {
 async function AdminDashboard({ firstName }: { firstName: string }) {
   const supabase = await createClient();
   const now = new Date();
-  const today = now.toISOString().split("T")[0];
+  const today = todayInOntario(now);
 
-  const dateLabel = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase()
-    + " · " + now.toLocaleDateString("en-US", { weekday: "long" }).toUpperCase();
+  const dateLabel = now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: TIME_ZONE }).toUpperCase()
+    + " · " + now.toLocaleDateString("en-US", { weekday: "long", timeZone: TIME_ZONE }).toUpperCase();
 
-  const sixtyDaysFromNow = new Date();
-  sixtyDaysFromNow.setDate(sixtyDaysFromNow.getDate() + 60);
-
-  const quarterEnd = new Date(now.getFullYear(), Math.ceil((now.getMonth() + 1) / 3) * 3, 0);
+  const [year, month] = today.split("-").map(Number);
+  const quarterEnd = new Date(Date.UTC(year, Math.ceil(month / 3) * 3, 0)).toISOString().slice(0, 10);
 
   let expiringLeases: { id: string; end_date: string; days_left: number; tenant_name: string; unit_name: string; property_address: string }[] = [];
-  let rentStats = { expected: 0, confirmed: 0, awaitingConfirm: 0, overdue: 0, paidCount: 0, totalCount: 0, awaitingCount: 0, overdueCount: 0 };
   let portfolioStats = { totalValue: 0, totalDebt: 0, totalEquity: 0 };
   let landlordUtilityCost = 0;
   let tenantUtilityCost = 0;
@@ -56,7 +50,7 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
     .from("leases")
     .select("id, end_date, users(full_name), units(unit_name, properties(address))")
     .eq("status", "active")
-    .lte("end_date", sixtyDaysFromNow.toISOString().split("T")[0])
+    .lte("end_date", addDays(today, 60))
     .gte("end_date", today)
     .order("end_date", { ascending: true });
 
@@ -77,7 +71,7 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
     .from("leases")
     .select("*", { count: "exact", head: true })
     .eq("status", "active")
-    .lte("end_date", quarterEnd.toISOString().split("T")[0])
+    .lte("end_date", quarterEnd)
     .gte("end_date", today);
   leasesRenewingQuarter = quarterLeaseCount || 0;
 
@@ -105,34 +99,11 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
   const { data: tenantUtilities } = await supabase.from("utilities").select("monthly_amount").eq("paid_by", "tenant");
   if (tenantUtilities) for (const u of tenantUtilities) tenantUtilityCost += Number(u.monthly_amount);
 
-  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const monthEnd = `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, "0")}-01`;
-
-  const { data: monthPayments } = await supabase
+  const { data: payments } = await supabase
     .from("rent_payments")
     .select("amount_due, amount_paid, status, tenant_marked_paid, admin_confirmed, due_date")
-    .gte("due_date", monthStart)
-    .lt("due_date", monthEnd);
-
-  if (monthPayments) {
-    rentStats.totalCount = monthPayments.length;
-    for (const p of monthPayments) {
-      rentStats.expected += Number(p.amount_due);
-      if (p.status === "paid" && p.admin_confirmed) {
-        rentStats.confirmed += Number(p.amount_paid);
-        rentStats.paidCount++;
-      }
-      if (p.tenant_marked_paid && !p.admin_confirmed) {
-        rentStats.awaitingConfirm += Number(p.amount_due);
-        rentStats.awaitingCount++;
-      }
-      if (p.status === "pending" && !p.tenant_marked_paid && p.due_date < today) {
-        rentStats.overdue += Number(p.amount_due);
-        rentStats.overdueCount++;
-      }
-    }
-  }
+    .or(`status.neq.paid,due_date.gte.${today.slice(0, 7)}-01`);
+  const rentStats = summarizePayments(payments || [], today);
 
   const { count: maintenanceCount } = await supabase
     .from("maintenance_requests")
@@ -147,7 +118,7 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
     .order("created_at", { ascending: false })
     .limit(3);
 
-  const yearStart = `${now.getFullYear()}-01-01`;
+  const yearStart = `${year}-01-01`;
   const { data: yearExpenses } = await supabase
     .from("expenses")
     .select("category, amount")
@@ -190,7 +161,7 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
     });
   }
 
-  const monthLabel = now.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const monthLabel = formatMonth(today);
   const unitsPaying = rentStats.paidCount;
   const occupancyPct = totalUnits > 0 ? Math.round((occupiedUnits / totalUnits) * 100) : 0;
   const confirmedPct = rentStats.expected > 0 ? Math.round((rentStats.confirmed / rentStats.expected) * 100) : 0;
@@ -223,7 +194,7 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
           {greeting()}, <em>{firstName}</em>.
         </h1>
         <p className="page-sub">
-          {unitsPaying} of {rentStats.totalCount} units paying · {leasesRenewingQuarter} leases renewing this quarter · {activeMaintenanceCount} active maintenance tickets
+          {unitsPaying} of {rentStats.totalCount} units paid · {leasesRenewingQuarter} leases renewing this quarter · {activeMaintenanceCount} active maintenance tickets
         </p>
       </div>
 
@@ -260,9 +231,9 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
           <Link href="/dashboard/rent" className="section-link">View Payments →</Link>
         </div>
         <div className="grid g-4" style={{ marginBottom: 20 }}>
-          <Stat card label="Expected" value={fmt(rentStats.expected)} foot={`${rentStats.totalCount} active leases`} />
+          <Stat card label="Expected" value={fmt(rentStats.expected)} foot={`${rentStats.totalCount} payments`} />
           <Stat card label="Confirmed" value={fmt(rentStats.confirmed)} delta={confirmedPct > 0 ? { dir: "up", text: `${confirmedPct}% collected` } : undefined} foot={`${rentStats.paidCount} of ${rentStats.totalCount} paid`} />
-          <Stat card label="Awaiting Confirm" value={fmt(rentStats.awaitingConfirm)} foot={`${rentStats.awaitingCount} tenants marked paid`} />
+          <Stat card label="Awaiting Confirm" value={fmt(rentStats.awaiting)} foot={`${rentStats.awaitingCount} tenants marked paid`} />
           <Stat card label="Overdue" value={fmt(rentStats.overdue)} delta={rentStats.overdueCount > 0 ? { dir: "down", text: "Needs follow-up" } : undefined} foot={`${rentStats.overdueCount} tenant${rentStats.overdueCount !== 1 ? "s" : ""}`} />
         </div>
         <div className="card" style={{ marginBottom: 8 }}>
@@ -275,13 +246,13 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
           <StackedBar
             segments={[
               { tone: "ok", value: rentStats.confirmed, label: "Confirmed" },
-              { tone: "warn", value: rentStats.awaitingConfirm, label: "Awaiting" },
+              { tone: "warn", value: rentStats.awaiting, label: "Awaiting" },
               { tone: "bad", value: rentStats.overdue, label: "Overdue" },
             ]}
           />
-          {rentStats.expected - rentStats.confirmed - rentStats.awaitingConfirm - rentStats.overdue > 0 && (
+          {rentStats.expected - rentStats.confirmed - rentStats.awaiting - rentStats.overdue > 0 && (
             <p className="muted" style={{ fontSize: 12, marginTop: 8, textAlign: "right" }}>
-              {fmt(rentStats.expected - rentStats.confirmed - rentStats.awaitingConfirm - rentStats.overdue)} not yet due
+              {fmt(rentStats.expected - rentStats.confirmed - rentStats.awaiting - rentStats.overdue)} not yet due
             </p>
           )}
         </div>
@@ -317,7 +288,7 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
                       </td>
                       <td className="muted">{lease.unit_name} · {lease.property_address}</td>
                       <td className="mono" style={{ fontSize: 12 }}>
-                        {new Date(lease.end_date).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })}
+                        {formatDay(lease.end_date)}
                       </td>
                       <td style={{ textAlign: "right" }}>
                         <Pill tone={lease.days_left <= 30 ? "warn" : "info"}>{lease.days_left} days</Pill>
@@ -337,7 +308,7 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
           </div>
           <div className="card">
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
-              <span className="muted" style={{ fontSize: 12 }}>{now.getFullYear()} to date</span>
+              <span className="muted" style={{ fontSize: 12 }}>{year} to date</span>
               <span style={{ fontSize: 22, fontWeight: 600 }}>{fmt(expensesTotal)}</span>
             </div>
             {categoryItems.length > 0 ? (
@@ -438,15 +409,12 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
 
 async function TenantDashboard({ userId, firstName }: { userId: string; firstName: string }) {
   const supabase = await createClient();
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
   const { data: lease } = await supabase
     .from("leases")
-    .select("*, units(unit_name, monthly_rent, properties(address, city))")
+    .select("*")
     .eq("tenant_id", userId)
     .eq("status", "active")
-    .single();
+    .maybeSingle();
 
   if (!lease) {
     return (
@@ -465,14 +433,12 @@ async function TenantDashboard({ userId, firstName }: { userId: string; firstNam
     );
   }
 
-  const unitData = lease.units as unknown as { unit_name: string; monthly_rent: number; properties: { address: string; city: string } | null } | null;
-  const leaseEnd = new Date(lease.end_date);
-  leaseEnd.setHours(0, 0, 0, 0);
-  const daysLeft = Math.ceil((leaseEnd.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const unit = (await getMyUnits(supabase)).find((u) => u.lease_id === lease.id);
+  const daysLeft = daysUntil(lease.end_date);
 
   const { data: nextPayment } = await supabase
     .from("rent_payments")
-    .select("due_date, amount_due, status, tenant_marked_paid")
+    .select("*")
     .eq("lease_id", lease.id)
     .in("status", ["pending", "partial"])
     .eq("tenant_marked_paid", false)
@@ -491,10 +457,9 @@ async function TenantDashboard({ userId, firstName }: { userId: string; firstNam
       <div className="grid g-2" style={{ marginBottom: 24 }}>
         <div className="stat-card">
           <div className="stat-label">Unit</div>
-          <div className="stat-value" style={{ fontSize: 20 }}>{unitData?.unit_name || "—"}</div>
+          <div className="stat-value" style={{ fontSize: 20 }}>{unit?.unit_name || "—"}</div>
           <div className="stat-foot">
-            {unitData?.properties?.address || "—"}
-            {unitData?.properties?.city && `, ${unitData.properties.city}`}
+            {unit ? `${unit.address}, ${unit.city}` : "—"}
           </div>
         </div>
         <div className="stat-card">
@@ -532,7 +497,7 @@ async function TenantDashboard({ userId, firstName }: { userId: string; firstNam
             <div>
               <p className="muted" style={{ fontSize: 13 }}>Due {nextPayment.due_date}</p>
               <p style={{ fontSize: 24, fontWeight: 600, marginTop: 4 }}>
-                {fmtFull(Number(nextPayment.amount_due))}
+                {fmtFull(amountOwing(nextPayment))}
               </p>
             </div>
             <Link href="/dashboard/rent" className="btn">View all payments</Link>
