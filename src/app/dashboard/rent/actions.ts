@@ -6,7 +6,7 @@ import { requireAdmin, requireAuth } from "@/lib/auth";
 import { formatDay, todayInOntario } from "@/lib/dates";
 import { emailConfigured, sendEmail } from "@/lib/email";
 import { rentReminder } from "@/lib/rent-reminder";
-import { amountOwing, isOverdue, monthOf, nextMonthOf, rentSchedule } from "@/lib/rent";
+import { amountBeforeLastPayment, amountOwing, isOverdue, monthOf, nextMonthOf, rentSchedule } from "@/lib/rent";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 type Lease = { id: string; start_date: string; end_date: string; monthly_rent: number };
@@ -87,24 +87,59 @@ export async function confirmPayment(paymentId: string) {
 
   const { data: payment } = await supabase
     .from("rent_payments")
-    .select("amount_due, status")
+    .select("amount_due, amount_paid, status")
     .eq("id", paymentId)
     .single();
 
   if (!payment) return { error: "Payment not found." };
   if (payment.status === "paid") return { error: "This payment is already confirmed." };
 
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from("rent_payments")
     .update({
       admin_confirmed: true,
       status: "paid",
       amount_paid: payment.amount_due,
+      amount_paid_before: payment.amount_paid,
       paid_date: todayInOntario(),
     })
-    .eq("id", paymentId);
+    .eq("id", paymentId)
+    .eq("status", payment.status)
+    .eq("amount_paid", payment.amount_paid)
+    .select("id");
 
   if (error) return { error: error.message };
+  if (updated.length === 0) return { error: "This payment just changed. Reload and try again." };
+  revalidateRent();
+}
+
+// Takes back the last confirmed or recorded payment. If the tenant had marked
+// it paid, a confirmed payment returns to awaiting the landlord's check.
+export async function undoPayment(paymentId: string) {
+  await requireAdmin();
+  const supabase = await createClient();
+
+  const { data: payment } = await supabase.from("rent_payments").select("*").eq("id", paymentId).single();
+  if (!payment) return { error: "Payment not found." };
+  const before = amountBeforeLastPayment(payment);
+  if (before === null) return { error: "There is no recorded payment to undo." };
+
+  const { data: updated, error } = await supabase
+    .from("rent_payments")
+    .update({
+      amount_paid: before,
+      amount_paid_before: null,
+      status: before > 0 ? "partial" : "pending",
+      admin_confirmed: false,
+      ...(before === 0 && { paid_date: null }),
+    })
+    .eq("id", paymentId)
+    .eq("status", payment.status)
+    .eq("amount_paid", payment.amount_paid)
+    .select("id");
+
+  if (error) return { error: error.message };
+  if (updated.length === 0) return { error: "This payment just changed. Reload and try again." };
   revalidateRent();
 }
 
@@ -126,6 +161,7 @@ export async function recordPayment(paymentId: string, amount: number) {
     .from("rent_payments")
     .update({
       amount_paid: settled ? payment.amount_due : Math.round((Number(payment.amount_paid) + received) * 100) / 100,
+      amount_paid_before: payment.amount_paid,
       status: settled ? "paid" : "partial",
       admin_confirmed: settled,
       // After a part payment the tenant can mark the rest as paid

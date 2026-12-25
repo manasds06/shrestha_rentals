@@ -36,6 +36,7 @@ export type Payment = {
   due_date: string;
   amount_due: number;
   amount_paid: number;
+  amount_paid_before?: number | null;
   status: string;
   tenant_marked_paid: boolean;
   admin_confirmed: boolean;
@@ -60,6 +61,13 @@ export function isOverdue(payment: Payment, today: string): boolean {
 
 export const amountOwing = (payment: Payment) =>
   Math.round((Number(payment.amount_due) - Number(payment.amount_paid)) * 100) / 100;
+
+// The amount an undo goes back to, or null if there is nothing to undo. A paid
+// row without a stored amount was settled before amounts were kept.
+export function amountBeforeLastPayment(payment: Payment): number | null {
+  if (payment.amount_paid_before != null) return Number(payment.amount_paid_before);
+  return payment.status === "paid" ? 0 : null;
+}
 
 export function summarizePayments(payments: Payment[], today: string) {
   const summary = {
