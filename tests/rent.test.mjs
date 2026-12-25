@@ -46,6 +46,7 @@ test("the summary counts overdue rent from every month, and only what is still o
   ], "2026-06-10");
   assert.equal(s.overdue, 1600);
   assert.equal(s.overdueCount, 2);
+  assert.equal(s.overdueThisMonth, 600);
   assert.equal(s.expected, 2000);
   assert.equal(s.confirmed, 1400);
   assert.equal(s.paidCount, 1);

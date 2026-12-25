@@ -234,7 +234,7 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
           <Stat card label="Expected" value={fmt(rentStats.expected)} foot={`${rentStats.totalCount} payments`} />
           <Stat card label="Confirmed" value={fmt(rentStats.confirmed)} delta={confirmedPct > 0 ? { dir: "up", text: `${confirmedPct}% collected` } : undefined} foot={`${rentStats.paidCount} of ${rentStats.totalCount} paid`} />
           <Stat card label="Awaiting Confirm" value={fmt(rentStats.awaiting)} foot={`${rentStats.awaitingCount} tenants marked paid`} />
-          <Stat card label="Overdue" value={fmt(rentStats.overdue)} delta={rentStats.overdueCount > 0 ? { dir: "down", text: "Needs follow-up" } : undefined} foot={`${rentStats.overdueCount} tenant${rentStats.overdueCount !== 1 ? "s" : ""}`} />
+          <Stat card label="Overdue" value={fmt(rentStats.overdue)} delta={rentStats.overdueCount > 0 ? { dir: "down", text: "Needs follow-up" } : undefined} foot={`${rentStats.overdueCount} payment${rentStats.overdueCount !== 1 ? "s" : ""}, all months`} />
         </div>
         <div className="card" style={{ marginBottom: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
@@ -247,12 +247,12 @@ async function AdminDashboard({ firstName }: { firstName: string }) {
             segments={[
               { tone: "ok", value: rentStats.confirmed, label: "Confirmed" },
               { tone: "warn", value: rentStats.awaiting, label: "Awaiting" },
-              { tone: "bad", value: rentStats.overdue, label: "Overdue" },
+              { tone: "bad", value: rentStats.overdueThisMonth, label: "Overdue" },
             ]}
           />
-          {rentStats.expected - rentStats.confirmed - rentStats.awaiting - rentStats.overdue > 0 && (
+          {rentStats.expected - rentStats.confirmed - rentStats.awaiting - rentStats.overdueThisMonth > 0 && (
             <p className="muted" style={{ fontSize: 12, marginTop: 8, textAlign: "right" }}>
-              {fmt(rentStats.expected - rentStats.confirmed - rentStats.awaiting - rentStats.overdue)} not yet due
+              {fmt(rentStats.expected - rentStats.confirmed - rentStats.awaiting - rentStats.overdueThisMonth)} not yet due
             </p>
           )}
         </div>

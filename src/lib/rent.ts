@@ -56,7 +56,7 @@ export const amountOwing = (payment: Payment) =>
 
 export function summarizePayments(payments: Payment[], today: string) {
   const summary = {
-    expected: 0, confirmed: 0, awaiting: 0, overdue: 0,
+    expected: 0, confirmed: 0, awaiting: 0, overdue: 0, overdueThisMonth: 0,
     totalCount: 0, paidCount: 0, awaitingCount: 0, overdueCount: 0,
   };
   for (const payment of payments) {
@@ -70,6 +70,9 @@ export function summarizePayments(payments: Payment[], today: string) {
     summary.totalCount++;
     summary.expected += Number(payment.amount_due);
     summary.confirmed += Number(payment.amount_paid);
+    if (payment.due_date < today && state !== "paid" && state !== "awaiting") {
+      summary.overdueThisMonth += amountOwing(payment);
+    }
     if (state === "paid") summary.paidCount++;
     if (state === "awaiting") {
       summary.awaiting += amountOwing(payment);

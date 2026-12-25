@@ -20,7 +20,7 @@
   "auth": {
     "enabled": true,
     "site_url": "http://127.0.0.1:3947",
-    "additional_redirect_urls": ["http://127.0.0.1:3947/**"],
+    "additional_redirect_urls": ["http://127.0.0.1:3947/**", "http://localhost:3947/**"],
     // Tenants are invited by the landlord; nobody signs themselves up.
     "enable_signup": false,
     "rate_limit": { "email_sent": 100, "sign_in_sign_ups": 300 },

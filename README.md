@@ -266,3 +266,23 @@ When building seed scripts, mirror the real portfolio:
 - A few sample tenants and active leases
 - A few past and upcoming rent payments
 - One or two open maintenance requests
+
+---
+
+## 11. Running and Testing Locally
+
+Tests and local work use a Supabase running on your own machine, never the project in `.env.local`. This needs Docker (or Colima) and the Supabase CLI.
+
+```sh
+supabase start                                       # database, auth, storage, and a mail catcher
+sh scripts/with-local-supabase.sh npm run dev        # the app, against the local database
+npm test                                             # rent rules, dates, page and action guards
+sh scripts/with-local-supabase.sh npm run test:db    # what a tenant can and cannot reach
+supabase stop
+```
+
+Emails never leave the machine; read them at http://127.0.0.1:54324.
+
+**Updating a hosted project:** run any new files in `supabase/migrations/` in order in the SQL Editor *before* deploying the matching app version. In Authentication settings, turn public sign-up off, and add `https://<your site>/**` to the redirect URLs so invite and password-reset links work.
+
+**Rent rules:** rent is due on the 1st. A lease that starts or ends mid-month is charged by the day for that month, and a mid-month start is due on the start date.
