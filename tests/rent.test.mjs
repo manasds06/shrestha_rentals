@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rentSchedule, paymentState, summarizePayments, amountOwing, nextMonthOf } from "../src/lib/rent.ts";
+import { amountBeforeLastPayment, rentSchedule, paymentState, summarizePayments, amountOwing, nextMonthOf } from "../src/lib/rent.ts";
 import { todayInOntario, addDays, daysBetween, formatDay } from "../src/lib/dates.ts";
 
 const lease = (start_date, end_date, monthly_rent = 3000) => ({ start_date, end_date, monthly_rent });
@@ -35,6 +35,14 @@ test("payment state follows the due date", () => {
   assert.equal(paymentState(payment({ status: "partial", amount_paid: 400 }), "2026-06-02"), "partial");
   assert.equal(paymentState(payment({ status: "paid", admin_confirmed: true }), "2026-06-02"), "paid");
   assert.equal(amountOwing(payment({ amount_due: 0.3, amount_paid: 0.1 })), 0.2);
+});
+
+test("undo goes back to the amount before the last recorded payment", () => {
+  assert.equal(amountBeforeLastPayment(payment()), null);
+  assert.equal(amountBeforeLastPayment(payment({ status: "paid", amount_paid: 1000, amount_paid_before: 400 })), 400);
+  assert.equal(amountBeforeLastPayment(payment({ status: "partial", amount_paid: 400, amount_paid_before: 0 })), 0);
+  assert.equal(amountBeforeLastPayment(payment({ status: "partial", amount_paid: 400, amount_paid_before: null })), null);
+  assert.equal(amountBeforeLastPayment(payment({ status: "paid", amount_paid: 1000 })), 0);
 });
 
 test("the summary counts overdue rent from every month, and only what is still owed", () => {

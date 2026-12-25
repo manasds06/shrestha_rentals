@@ -5,7 +5,8 @@ import RentActions from "./rent-actions";
 import { getMyUnits } from "@/lib/my-units";
 import { formatDay, formatMonth, todayInOntario } from "@/lib/dates";
 import { emailConfigured } from "@/lib/email";
-import { amountOwing, isOverdue, paymentState, summarizePayments, type PaymentState } from "@/lib/rent";
+import { amountBeforeLastPayment, amountOwing, isOverdue, paymentState, summarizePayments, type PaymentState } from "@/lib/rent";
+import UndoButton from "./undo-button";
 import MarkPaidButton from "./mark-paid-button";
 import GenerateCycleButton from "./generate-cycle-button";
 import Pill from "@/components/ui/Pill";
@@ -196,6 +197,7 @@ function RentTable({
 
                 const state = paymentState(payment, today);
                 const owing = amountOwing(payment);
+                const before = isAdmin ? amountBeforeLastPayment(payment) : null;
 
                 return (
                   <tr key={payment.id} className={state === "late" ? "row-bad" : ""}>
@@ -217,7 +219,7 @@ function RentTable({
                     </td>
                     <td><Pill tone={STATE_LABELS[state].tone}>{STATE_LABELS[state].label}</Pill></td>
                     <td style={{ textAlign: "right" }}>
-                      {state === "paid" && <span className="muted" style={{ fontSize: 12 }}>—</span>}
+                      {!isAdmin && state === "paid" && <span className="muted" style={{ fontSize: 12 }}>—</span>}
                       {isAdmin && state !== "paid" && (
                         <RentActions
                           paymentId={payment.id}
@@ -230,6 +232,7 @@ function RentTable({
                           } : undefined}
                         />
                       )}
+                      {before !== null && <UndoButton paymentId={payment.id} before={before} />}
                       {isAdmin && isOverdue(payment, today) && payment.reminded_on && (
                         <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>Last reminded {formatDay(payment.reminded_on)}</div>
                       )}
