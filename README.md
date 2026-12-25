@@ -283,6 +283,8 @@ supabase stop
 
 Emails never leave the machine; read them at http://127.0.0.1:54324.
 
+**New or restored Supabase project:** apply every migration, including `009_access_control_hardening.sql`, before anyone signs up or is invited. Without 009, any signed-in tenant can make themselves an admin. Do not run `supabase/seed.sql` there: it creates sample tenants with a published password.
+
 **Updating a hosted project:** run any new files in `supabase/migrations/` in order in the SQL Editor *before* deploying the matching app version. In Authentication settings, turn public sign-up off, and add `https://<your site>/**` to the redirect URLs so invite and password-reset links work.
 
 **Rent rules:** rent is due on the 1st. A lease that starts or ends mid-month is charged by the day for that month, and a mid-month start is due on the start date.
