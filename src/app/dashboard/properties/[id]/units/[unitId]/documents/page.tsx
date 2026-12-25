@@ -36,7 +36,7 @@ export default async function UnitDocumentsPage({
 
   const { data: documents } = await supabase
     .from("documents")
-    .select("*, users:uploaded_by(full_name)")
+    .select("*, users:uploaded_by(full_name), tenant:tenant_id(full_name, email)")
     .eq("unit_id", unitId)
     .order("created_at", { ascending: false });
 
@@ -104,12 +104,19 @@ export default async function UnitDocumentsPage({
                   <th>Type</th>
                   <th>Uploaded</th>
                   <th>By</th>
+                  <th>Visible to</th>
                   <th style={{ textAlign: "right" }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {documents.map((doc) => {
                   const uploaderData = doc.users as unknown as { full_name: string } | null;
+                  const tenantData = doc.tenant as unknown as { full_name: string; email: string } | null;
+                  const visibleTo = tenantData
+                    ? tenantData.full_name || tenantData.email
+                    : doc.document_type === "other"
+                      ? "Current tenant"
+                      : "Landlord only";
 
                   return (
                     <tr key={doc.id}>
@@ -125,9 +132,10 @@ export default async function UnitDocumentsPage({
                       <td className="muted">
                         {uploaderData?.full_name || "—"}
                       </td>
+                      <td className="muted">{visibleTo}</td>
                       <td style={{ textAlign: "right" }}>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-                          <ViewDocumentButton filePath={doc.file_url} />
+                          <ViewDocumentButton documentId={doc.id} />
                           <DeleteDocumentButton
                             propertyId={propertyId}
                             unitId={unitId}

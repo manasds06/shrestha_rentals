@@ -4,16 +4,16 @@ import { useState } from "react";
 import { getSignedUrl } from "./actions";
 
 export default function ViewDocumentButton({
-  filePath,
+  documentId,
 }: {
-  filePath: string;
+  documentId: string;
 }) {
   const [loading, setLoading] = useState(false);
 
   async function handleView() {
     setLoading(true);
     try {
-      const url = await getSignedUrl(filePath);
+      const url = await getSignedUrl(documentId);
       window.open(url, "_blank");
     } catch {
       alert("Could not open document");

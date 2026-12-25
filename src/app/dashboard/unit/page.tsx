@@ -46,11 +46,11 @@ export default async function TenantUnitPage() {
     utilities = unitUtilities || [];
   }
 
-  let documents: { id: string; name: string; document_type: string; file_url: string; created_at: string }[] = [];
+  let documents: { id: string; name: string; document_type: string; created_at: string }[] = [];
   if (unitData) {
     const { data: unitDocs } = await supabase
       .from("documents")
-      .select("id, name, document_type, file_url, created_at")
+      .select("id, name, document_type, created_at")
       .eq("unit_id", unitData.id)
       .order("created_at", { ascending: false });
     documents = unitDocs || [];
@@ -141,7 +141,7 @@ export default async function TenantUnitPage() {
                     <td style={{ fontWeight: 500 }}>{doc.name}</td>
                     <td><Pill>{doc.document_type}</Pill></td>
                     <td className="mono muted" style={{ fontSize: 12 }}>{new Date(doc.created_at).toLocaleDateString("en-CA")}</td>
-                    <td style={{ textAlign: "right" }}><ViewDocumentButton filePath={doc.file_url} /></td>
+                    <td style={{ textAlign: "right" }}><ViewDocumentButton documentId={doc.id} /></td>
                   </tr>
                 ))}
               </tbody>
