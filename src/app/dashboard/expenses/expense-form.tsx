@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ActionForm, { type FormResult } from "@/components/ui/ActionForm";
+import FileInput from "@/components/ui/FileInput";
 import { todayInOntario } from "@/lib/dates";
 
 type Property = { id: string; address: string };
@@ -128,12 +129,7 @@ export default function ExpenseForm({
 
       <div>
         <label htmlFor="receipt">Receipt (optional)</label>
-        <input
-          id="receipt"
-          name="receipt"
-          type="file"
-          accept="image/*,.pdf"
-        />
+        <FileInput name="receipt" accept="image/*,.pdf" />
         {defaultValues?.receipt_url && (
           <p className="muted" style={{ fontSize: 12, marginTop: 4 }}>
             Existing receipt on file. Upload a new one to replace it.

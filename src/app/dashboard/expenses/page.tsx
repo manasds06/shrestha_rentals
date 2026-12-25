@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import DeleteExpenseButton from "./delete-expense-button";
+import ViewFileButton from "@/components/ui/ViewFileButton";
+import { getReceiptUrl } from "./actions";
 import Pill from "@/components/ui/Pill";
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -42,7 +44,7 @@ export default async function ExpensesPage() {
         </div>
       ) : (
         <div className="tbl-wrap">
-          <table className="tbl">
+          <table className="tbl tbl-stack">
             <thead>
               <tr>
                 <th>Date</th>
@@ -68,7 +70,8 @@ export default async function ExpensesPage() {
                     <td>{expense.description}</td>
                     <td className="mono" style={{ textAlign: "right", fontWeight: 500 }}>{fmtFull(Number(expense.amount))}</td>
                     <td style={{ textAlign: "right" }}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "end", gap: 8 }}>
+                      <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                        {expense.receipt_url && <ViewFileButton label="Receipt" getUrl={getReceiptUrl.bind(null, expense.id)} />}
                         <Link href={`/dashboard/expenses/${expense.id}/edit`} className="btn btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }}>Edit</Link>
                         <DeleteExpenseButton expenseId={expense.id} />
                       </div>
