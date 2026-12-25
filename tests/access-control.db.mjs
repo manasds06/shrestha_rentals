@@ -152,6 +152,7 @@ test("a tenant cannot change leases, payments, units, documents or requests, eve
   const attempts = [
     ["leases", leases, { monthly_rent: 1 }],
     ["rent_payments", payments, { status: "paid", admin_confirmed: true }],
+    ["rent_payments", payments, { reminded_on: "2026-02-02" }],
     ["maintenance_requests", requests, { status: "closed" }],
   ];
   for (const [table, rows, change] of attempts) {

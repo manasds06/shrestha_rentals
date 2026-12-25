@@ -4,7 +4,8 @@ import { requireAuth } from "@/lib/auth";
 import RentActions from "./rent-actions";
 import { getMyUnits } from "@/lib/my-units";
 import { formatDay, formatMonth, todayInOntario } from "@/lib/dates";
-import { amountOwing, paymentState, summarizePayments, type PaymentState } from "@/lib/rent";
+import { emailConfigured } from "@/lib/email";
+import { amountOwing, isOverdue, paymentState, summarizePayments, type PaymentState } from "@/lib/rent";
 import MarkPaidButton from "./mark-paid-button";
 import GenerateCycleButton from "./generate-cycle-button";
 import Pill from "@/components/ui/Pill";
@@ -218,11 +219,19 @@ function RentTable({
                     <td style={{ textAlign: "right" }}>
                       {state === "paid" && <span className="muted" style={{ fontSize: 12 }}>—</span>}
                       {isAdmin && state !== "paid" && (
-                        <RentActions paymentId={payment.id} awaiting={state === "awaiting"} owing={owing} />
+                        <RentActions
+                          paymentId={payment.id}
+                          awaiting={state === "awaiting"}
+                          owing={owing}
+                          reminder={isOverdue(payment, today) ? {
+                            tenant: leaseData?.users?.full_name || "the tenant",
+                            configured: emailConfigured(),
+                            sentToday: payment.reminded_on === today,
+                          } : undefined}
+                        />
                       )}
-                      {isAdmin && state === "late" && (
-                        // TODO: Resend email integration
-                        <button className="btn btn-ghost" style={{ padding: "5px 14px", fontSize: 12, marginLeft: 8 }} disabled>Remind</button>
+                      {isAdmin && isOverdue(payment, today) && payment.reminded_on && (
+                        <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>Last reminded {formatDay(payment.reminded_on)}</div>
                       )}
                       {!isAdmin && state === "awaiting" && <span className="muted" style={{ fontSize: 12 }}>Waiting for landlord</span>}
                       {!isAdmin && (state === "pending" || state === "late" || state === "partial") && (

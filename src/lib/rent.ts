@@ -51,6 +51,13 @@ export function paymentState(payment: Payment, today: string): PaymentState {
   return payment.due_date < today ? "late" : "pending";
 }
 
+// Past due with money still owing. A payment the tenant says they sent is not
+// overdue until the landlord has checked it.
+export function isOverdue(payment: Payment, today: string): boolean {
+  const state = paymentState(payment, today);
+  return state === "late" || (state === "partial" && payment.due_date < today);
+}
+
 export const amountOwing = (payment: Payment) =>
   Math.round((Number(payment.amount_due) - Number(payment.amount_paid)) * 100) / 100;
 
@@ -62,7 +69,7 @@ export function summarizePayments(payments: Payment[], today: string) {
   for (const payment of payments) {
     const state = paymentState(payment, today);
     // Overdue covers every month. The rest describe the current month.
-    if (state === "late" || (state === "partial" && payment.due_date < today)) {
+    if (isOverdue(payment, today)) {
       summary.overdue += amountOwing(payment);
       summary.overdueCount++;
     }

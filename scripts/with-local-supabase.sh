@@ -11,5 +11,12 @@ case "$API_URL" in
 esac
 export NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
 export TEST_SUPABASE_URL="$API_URL" TEST_SUPABASE_ANON_KEY="$ANON_KEY" TEST_SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+# Rent reminders: off, or a stand-in server. Never the real key or Resend.
+export RESEND_API_KEY="${TEST_EMAIL_URL:+test-key}" RENT_EMAIL_FROM="Rentals <rent@example.test>" RESEND_API_URL="http://127.0.0.1:9"
+case "$TEST_EMAIL_URL" in
+  "") ;;
+  http://127.0.0.1:*) RESEND_API_URL="$TEST_EMAIL_URL" ;;
+  *) echo "Refusing to run: TEST_EMAIL_URL is not local." >&2; exit 1 ;;
+esac
 export NEXT_TELEMETRY_DISABLED=1
 exec "$@"
