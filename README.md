@@ -287,4 +287,11 @@ Emails never leave the machine; read them at http://127.0.0.1:54324.
 
 **Updating a hosted project:** run any new files in `supabase/migrations/` in order in the SQL Editor *before* deploying the matching app version. In Authentication settings, turn public sign-up off, and add `https://<your site>/**` to the redirect URLs so invite and password-reset links work.
 
+**Rent reminder emails:** the landlord sends these with the Remind button on overdue rent, at most once a day per payment. Nothing is sent automatically, and the button stays off until both of these are set where the app runs:
+
+- `RESEND_API_KEY`: a key from a [Resend](https://resend.com) account
+- `RENT_EMAIL_FROM`: the sender, such as `Rentals <rent@your-domain.ca>`, on a domain verified in Resend
+
+Replies go to the landlord's own email. `scripts/with-local-supabase.sh` never uses these settings, so local work cannot email a tenant. To try reminders locally, set `TEST_EMAIL_URL` to a stand-in server on `http://127.0.0.1`.
+
 **Rent rules:** rent is due on the 1st. A lease that starts or ends mid-month is charged by the day for that month, and a mid-month start is due on the start date.

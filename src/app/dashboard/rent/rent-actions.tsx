@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { confirmPayment, recordPayment, rejectPayment } from "./actions";
+import { confirmPayment, recordPayment, rejectPayment, sendRentReminder } from "./actions";
 
 const small = { padding: "5px 14px", fontSize: 12 };
 
@@ -9,10 +9,13 @@ export default function RentActions({
   paymentId,
   awaiting,
   owing,
+  reminder,
 }: {
   paymentId: string;
   awaiting: boolean;
   owing: number;
+  // Only for overdue payments
+  reminder?: { tenant: string; configured: boolean; sentToday: boolean };
 }) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(String(owing));
@@ -48,6 +51,18 @@ export default function RentActions({
             </>
           )}
           <button disabled={busy} className="btn btn-ghost" style={small} onClick={() => { setAmount(String(owing)); setOpen(true); }}>Record payment</button>
+          {reminder && (
+            <button
+              disabled={busy || !reminder.configured || reminder.sentToday}
+              title={reminder.configured ? undefined : "Email is not set up yet. See the README."}
+              className="btn btn-ghost" style={small}
+              onClick={() => {
+                if (confirm(`Email a rent reminder to ${reminder.tenant}?`)) run(() => sendRentReminder(paymentId));
+              }}
+            >
+              {reminder.sentToday ? "Reminded today" : "Remind"}
+            </button>
+          )}
         </>
       )}
       {error && <span role="alert" style={{ fontSize: 12, fontWeight: 500 }}>{error}</span>}

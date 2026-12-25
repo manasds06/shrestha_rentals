@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin, requireAuth } from "@/lib/auth";
-import { todayInOntario } from "@/lib/dates";
-import { amountOwing, monthOf, nextMonthOf, rentSchedule } from "@/lib/rent";
+import { formatDay, todayInOntario } from "@/lib/dates";
+import { emailConfigured, sendEmail } from "@/lib/email";
+import { rentReminder } from "@/lib/rent-reminder";
+import { amountOwing, isOverdue, monthOf, nextMonthOf, rentSchedule } from "@/lib/rent";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 type Lease = { id: string; start_date: string; end_date: string; monthly_rent: number };
@@ -151,6 +153,62 @@ export async function rejectPayment(paymentId: string) {
     .eq("admin_confirmed", false);
 
   if (error) return { error: error.message };
+  revalidateRent();
+}
+
+// Emails the tenant about one overdue payment, at most once a day.
+export async function sendRentReminder(paymentId: string) {
+  const { user, profile } = await requireAdmin();
+  if (!emailConfigured()) return { error: "Email is not set up, so nothing was sent." };
+  const supabase = await createClient();
+  const today = todayInOntario();
+
+  const { data: payment } = await supabase
+    .from("rent_payments")
+    .select("*, leases(units(unit_name, properties(address)), users(full_name, email))")
+    .eq("id", paymentId)
+    .single();
+  if (!payment) return { error: "Payment not found." };
+  if (!isOverdue(payment, today)) return { error: "This payment is not overdue." };
+
+  const tenant = payment.leases?.users;
+  const unit = payment.leases?.units;
+  if (!tenant?.email) return { error: "This tenant has no email address." };
+
+  // Claimed before sending, so two clicks cannot send two emails, and only if
+  // the payment is still as it was read above.
+  const { data: claimed, error: claimError } = await supabase
+    .from("rent_payments")
+    .update({ reminded_on: today })
+    .eq("id", paymentId)
+    .eq("status", payment.status)
+    .eq("amount_paid", payment.amount_paid)
+    .eq("tenant_marked_paid", false)
+    .or(`reminded_on.is.null,reminded_on.lt.${today}`)
+    .select("id");
+  if (claimError) return { error: claimError.message };
+  if (claimed.length === 0) return { error: "Already reminded today, or the payment just changed. Reload to check." };
+
+  const money = (value: number) => `$${value.toFixed(2)}`;
+  const owing = amountOwing(payment);
+  const received = Number(payment.amount_paid);
+  const { error } = await sendEmail({
+    to: tenant.email,
+    replyTo: user.email,
+    idempotencyKey: `rent-reminder/${paymentId}/${today}/${owing}`,
+    ...rentReminder({
+      tenantName: tenant.full_name,
+      landlordName: profile?.full_name || "Your landlord",
+      home: [unit?.unit_name, unit?.properties?.address].filter(Boolean).join(", ") || "your unit",
+      dueDate: formatDay(payment.due_date),
+      owing: money(owing),
+      received: received > 0 ? money(received) : undefined,
+    }),
+  });
+  if (error) {
+    await supabase.from("rent_payments").update({ reminded_on: payment.reminded_on }).eq("id", paymentId);
+    return { error };
+  }
   revalidateRent();
 }
 
