@@ -77,6 +77,11 @@ VALUES (
   now(), now()
 );
 
+-- Sign-in fails with "Database error querying schema" while these are NULL
+UPDATE auth.users
+SET confirmation_token = '', recovery_token = '', email_change = '', email_change_token_new = ''
+WHERE id IN ('dddddddd-1111-1111-1111-dddddddddd01', 'dddddddd-2222-2222-2222-dddddddddd02');
+
 -- Identity records (required for email/password login)
 INSERT INTO auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
 VALUES (
